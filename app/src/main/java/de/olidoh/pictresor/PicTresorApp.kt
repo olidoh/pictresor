@@ -16,6 +16,7 @@ class PicTresorApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        de.olidoh.pictresor.diag.Diag.init(this)
         container = Container(this)
     }
 }

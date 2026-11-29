@@ -15,6 +15,12 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.olidoh.pictresor.BuildConfig
+import de.olidoh.pictresor.diag.Diag
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> Unit) {
@@ -99,6 +105,8 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
 
             Section("Passwort ändern") { ChangePassword(vm) }
 
+            Section("Diagnose") { DiagnoseSection() }
+
             Text(
                 "PicTresor ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
@@ -134,5 +142,27 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             content()
         }
+    }
+}
+
+@Composable
+private fun DiagnoseSection() {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf(Diag.read().takeLast(6000)) }
+    Text(
+        "Protokoll der letzten Ereignisse (ohne Bilder und Passwörter) – hilft bei der Fehlersuche.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("PicTresor Diagnose", Diag.read()))
+        }) { Text("Kopieren") }
+        OutlinedButton(onClick = { text = Diag.read().takeLast(6000) }) { Text("Aktualisieren") }
+        OutlinedButton(onClick = { Diag.clear(); text = "" }) { Text("Leeren") }
+    }
+    SelectionContainer {
+        Text(text.ifBlank { "(leer)" }, style = MaterialTheme.typography.bodySmall)
     }
 }

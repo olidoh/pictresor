@@ -57,9 +57,10 @@ class AuthManager(context: Context) {
     }
 
     suspend fun handleSignInResult(data: Intent?): Result<Unit> {
-        if (data == null) return Result.failure(Exception("Anmeldung abgebrochen"))
+        if (data == null) return Result.failure(Exception("Anmeldung abgebrochen (keine Daten)"))
         val response = AuthorizationResponse.fromIntent(data)
         val error = AuthorizationException.fromIntent(data)
+        de.olidoh.pictresor.diag.Diag.log("Anmeldung: Antwort=${response != null}, Fehler=${error?.let { "Typ ${it.type} Code ${it.code} ${it.error} ${it.errorDescription}" }}")
         if (response == null) {
             val text = when {
                 error == null -> "Anmeldung abgebrochen"
@@ -78,6 +79,7 @@ class AuthManager(context: Context) {
                     synchronized(lock) { state = newState; save() }
                     cont.resume(Result.success(Unit))
                 } else {
+                    de.olidoh.pictresor.diag.Diag.log("Anmeldung: Token-Abruf fehlgeschlagen: ${ex?.error} ${ex?.errorDescription}")
                     cont.resume(Result.failure(Exception(ex?.errorDescription ?: "Token konnte nicht abgerufen werden")))
                 }
             }

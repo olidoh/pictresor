@@ -61,7 +61,14 @@ class AuthManager(context: Context) {
         val response = AuthorizationResponse.fromIntent(data)
         val error = AuthorizationException.fromIntent(data)
         if (response == null) {
-            return Result.failure(Exception(error?.errorDescription ?: error?.error ?: "Anmeldung abgebrochen"))
+            val text = when {
+                error == null -> "Anmeldung abgebrochen"
+                error.type == AuthorizationException.TYPE_GENERAL_ERROR && error.code == 1 ->
+                    "Die Anmeldeseite wurde ohne Rückmeldung geschlossen (Code 1)"
+                else -> listOfNotNull(error.error, error.errorDescription).joinToString(": ")
+                    .ifBlank { "Fehler" } + " (Typ ${error.type}, Code ${error.code})"
+            }
+            return Result.failure(Exception(text))
         }
         val newState = AuthState(response, error)
         return suspendCancellableCoroutine { cont ->

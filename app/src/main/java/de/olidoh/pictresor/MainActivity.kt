@@ -58,7 +58,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (stoppedAt == 0L) return
+        if (stoppedAt == 0L || vm.signInPending) return
         val away = SystemClock.elapsedRealtime() - stoppedAt
         // Für Kamera, Galerie und Microsoft-Anmeldung mehr Zeit lassen
         val limit = if (vm.externalActivity) EXTERNAL_LIMIT_MS else LOCK_AFTER_MS

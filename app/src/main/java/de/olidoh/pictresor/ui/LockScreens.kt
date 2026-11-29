@@ -23,6 +23,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.first
 import de.olidoh.pictresor.R
 
 @Composable
@@ -113,7 +116,13 @@ fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit) {
 fun LockScreen(vm: AppViewModel, activity: FragmentActivity) {
     var pw by remember { mutableStateOf("") }
     val bio = vm.bioEnabled()
-    LaunchedEffect(Unit) { if (bio) vm.unlockWithBio(activity) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Fingerabdruck erst anbieten, wenn die App wirklich im Vordergrund ist (nicht während der Microsoft-Anmeldung)
+    LaunchedEffect(bio) {
+        if (!bio) return@LaunchedEffect
+        lifecycleOwner.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+        if (!vm.signInPending) vm.unlockWithBio(activity)
+    }
     Scaffold(topBar = { TresorTopBar(title = { Text("PicTresor") }) }) { padding ->
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),

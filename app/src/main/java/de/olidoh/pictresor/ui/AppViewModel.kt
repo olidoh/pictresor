@@ -70,6 +70,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Wird gesetzt, bevor Kamera, Galerie oder Anmeldung geöffnet werden, damit die App dabei nicht sofort sperrt. */
     var externalActivity = false
 
+    /** Microsoft-Anmeldung läuft: solange nicht automatisch sperren und keinen Fingerabdruck-Dialog öffnen. */
+    var signInPending = false
+
     private var syncJob: Job? = null
     private var syncAgain = false
 
@@ -260,13 +263,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signInIntent(): Intent {
         externalActivity = true
+        signInPending = true
         return c.auth.buildSignInIntent()
     }
 
     fun onSignInResult(data: Intent?) {
-        runBusy {
+        signInPending = false
+        // Bewusst ohne runBusy: das Ergebnis darf nie verworfen werden, auch wenn gerade etwas anderes läuft.
+        viewModelScope.launch {
             val result = c.auth.handleSignInResult(data)
-            result.exceptionOrNull()?.let { message = it.message; return@runBusy }
+            result.exceptionOrNull()?.let { message = "Anmeldung fehlgeschlagen: ${it.message}"; return@launch }
             val name = c.graph.accountName()
             accountName = name
             prefs.edit().putString("account", name).apply()

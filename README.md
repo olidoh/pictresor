@@ -47,8 +47,9 @@ Die App bekommt mit `Files.ReadWrite.AppFolder` nur Zugriff auf ihren eigenen Or
 Jeder Push auf `main` baut über GitHub Actions eine signierte APK und veröffentlicht sie unter **Releases**
 (`build-N`). Dafür zwei Repository-Secrets anlegen:
 
-- `SIGNING_KEYSTORE_BASE64`: der Keystore `pictresor-release.jks` als Base64
-- `SIGNING_PASSWORD`: das Passwort (Schlüssel-Alias `pictresor`)
+- `KEYSTORE_BASE64`: der Keystore `pictresor-release.jks` als Base64
+- `KEYSTORE_PASSWORD` und `KEY_PASSWORD`: das Passwort (bei PKCS12 beide gleich)
+- `KEY_ALIAS`: `pictresor`
 
 Verteilung über Managed Google Play / Intune: siehe [docs/Veroeffentlichung.md](docs/Veroeffentlichung.md).
 

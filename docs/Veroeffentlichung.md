@@ -18,8 +18,9 @@ Die Microsoft-Anmeldung nutzt die Redirect-URI `de.olidoh.pictresor://auth` und 
 ## Einmalige Einrichtung
 
 1. **GitHub-Secrets und -Variable** im Repo pictresor (*Settings › Secrets and variables › Actions*):
-   - Secret `SIGNING_KEYSTORE_BASE64` = Inhalt von `pictresor-release.jks.base64.txt`
-   - Secret `SIGNING_PASSWORD` = Passwort aus `keystore.properties`
+   - Secret `KEYSTORE_BASE64` = Inhalt von `pictresor-release.jks.base64.txt`
+   - Secrets `KEYSTORE_PASSWORD` und `KEY_PASSWORD` = Passwort aus `keystore.properties`
+   - Secret `KEY_ALIAS` = `pictresor`
    - Secret `PLAY_SERVICE_ACCOUNT_JSON` = JSON-Datei des Play-Dienstkontos für pictresor
 2. **Ersten Build abwarten** (Actions › *APK bauen*), APK unter Releases prüfen.
 3. **Erste Version von Hand in Intune anlegen:** Intune Admin Center › *Apps › Android › Hinzufügen* ›

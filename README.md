@@ -36,8 +36,9 @@ Wie bei modplayer braucht die App eine eigene (kostenlose) App-ID von Microsoft.
 5. **Registrieren** und die **Anwendungs-ID (Client-ID)** kopieren.
 6. Unter **API-Berechtigungen › Berechtigung hinzufügen › Microsoft Graph › Delegierte Berechtigungen**:
    `Files.ReadWrite.AppFolder`, `offline_access`, `User.Read`. (Sonst fragt die App beim ersten Anmelden danach.)
-7. Im GitHub-Repo unter *Settings › Secrets and variables › Actions › Variables* die Variable
-   **`MS_CLIENT_ID`** mit der Client-ID anlegen (oder die ID fest in `app/build.gradle.kts` eintragen).
+7. Erledigt: Die Registrierung `pictresor` existiert im Mandanten oliver-dohrenbusch.de, Client-ID
+   `9ec5ea3c-570d-4f4b-81ab-c58cc8db1d56`, fest eingebaut in `app/build.gradle.kts`
+   (überschreibbar mit der GitHub-Variable `MS_CLIENT_ID`).
 
 Die App bekommt mit `Files.ReadWrite.AppFolder` nur Zugriff auf ihren eigenen Ordner, nicht auf die übrigen Dateien.
 

@@ -26,8 +26,8 @@ android {
         versionName = "0.1.${prop("VERSION_CODE") ?: "0"}"
         manifestPlaceholders["appAuthRedirectScheme"] = "de.olidoh.pictresor"
         // App-ID (Client-ID) der Microsoft-App-Registrierung "pictresor". Nicht geheim.
-        // Wird über die GitHub-Variable MS_CLIENT_ID gesetzt (oder hier fest eintragen).
-        val clientId = prop("MS_CLIENT_ID")?.takeIf { it.isNotBlank() } ?: ""
+        // Überschreibbar mit der GitHub-Variable MS_CLIENT_ID.
+        val clientId = prop("MS_CLIENT_ID")?.takeIf { it.isNotBlank() } ?: "9ec5ea3c-570d-4f4b-81ab-c58cc8db1d56"
         buildConfigField("String", "MS_CLIENT_ID", "\"$clientId\"")
     }
 

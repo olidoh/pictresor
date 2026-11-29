@@ -1,0 +1,67 @@
+# PicTresor
+
+Kleine Android-App, die Bilder persönlicher Dokumente (z. B. Kreditkarte Vorder- und Rückseite, Personalausweis,
+Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchronisiert verschlüsselt über OneDrive.
+
+## Funktionen (Version 0.1)
+
+- **Tresor mit App-Passwort**: Alle Bilder werden auf dem Gerät mit AES-256-GCM verschlüsselt. Der Schlüssel ist mit
+  dem App-Passwort geschützt (PBKDF2-HMAC-SHA256, 310 000 Runden). Ohne Passwort kann niemand die Bilder ansehen –
+  auch Microsoft nicht.
+- **Fingerabdruck/Gesicht**: optional zusätzlich zum Passwort (Android-Keystore, wird bei neu registrierten
+  Fingerabdrücken automatisch ungültig).
+- **Dokumente** mit beliebig vielen Bildern: Foto direkt aus der App (landet nicht in der Galerie) oder aus der Galerie.
+  Bei zwei Bildern heißen sie automatisch „Vorderseite“ und „Rückseite“.
+- **Anzeige auf Knopfdruck**: Kachel antippen, durch die Seiten wischen, Doppeltippen zum Vergrößern; der Bildschirm
+  wird dabei auf volle Helligkeit gestellt.
+- **Verknüpfung auf dem Startbildschirm** je Dokument (nach dem Entsperren öffnet sich direkt das Dokument).
+- **OneDrive-Synchronisierung** in den App-Ordner `OneDrive › Apps › pictresor` – nur verschlüsselte Dateien.
+  Mehrere Geräte möglich; neueste Änderung je Dokument gewinnt, Löschungen werden übertragen, ein geändertes
+  Passwort wird auf die anderen Geräte übernommen.
+- **Neues Gerät**: beim Einrichten „Aus OneDrive wiederherstellen“ wählen und mit dem bisherigen Passwort entsperren.
+- **Schutz**: keine Screenshots und keine Vorschau in der App-Übersicht, automatische Sperre nach 30 Sekunden im
+  Hintergrund, keine Android-Cloud-Sicherung, Bild-Metadaten (z. B. GPS) werden beim Speichern entfernt.
+
+Das Passwort kann nicht zurückgesetzt werden. Wer es vergisst, kommt nicht mehr an die Bilder.
+
+## Einmalige Einrichtung: Microsoft-App-Registrierung
+
+Wie bei modplayer braucht die App eine eigene (kostenlose) App-ID von Microsoft.
+
+1. Im [Microsoft Entra Admin Center](https://entra.microsoft.com) oder im [Azure-Portal](https://portal.azure.com)
+   anmelden und **App-Registrierungen › Neue Registrierung** öffnen.
+2. Name: `pictresor`.
+3. Unterstützte Kontotypen: **„Konten in einem beliebigen Organisationsverzeichnis und persönliche Microsoft-Konten“**.
+4. Umleitungs-URI: Plattform **„Öffentlicher Client/nativ (mobil und Desktop)“**, Wert `de.olidoh.pictresor://auth`.
+5. **Registrieren** und die **Anwendungs-ID (Client-ID)** kopieren.
+6. Unter **API-Berechtigungen › Berechtigung hinzufügen › Microsoft Graph › Delegierte Berechtigungen**:
+   `Files.ReadWrite.AppFolder`, `offline_access`, `User.Read`. (Sonst fragt die App beim ersten Anmelden danach.)
+7. Im GitHub-Repo unter *Settings › Secrets and variables › Actions › Variables* die Variable
+   **`MS_CLIENT_ID`** mit der Client-ID anlegen (oder die ID fest in `app/build.gradle.kts` eintragen).
+
+Die App bekommt mit `Files.ReadWrite.AppFolder` nur Zugriff auf ihren eigenen Ordner, nicht auf die übrigen Dateien.
+
+## APK bekommen
+
+Jeder Push auf `main` baut über GitHub Actions eine signierte APK und veröffentlicht sie unter **Releases**
+(`build-N`). Dafür zwei Repository-Secrets anlegen:
+
+- `SIGNING_KEYSTORE_BASE64`: der Keystore `pictresor-release.jks` als Base64
+- `SIGNING_PASSWORD`: das Passwort (Schlüssel-Alias `pictresor`)
+
+Verteilung über Managed Google Play / Intune: siehe [docs/Veroeffentlichung.md](docs/Veroeffentlichung.md).
+
+## Aufbau
+
+| Datei (OneDrive › Apps › pictresor und lokal) | Inhalt |
+|---|---|
+| `vault.json` | Tresor-Kopf: Salt, Runden, mit dem Passwort verschlüsselter Datenschlüssel |
+| `index.enc` | verschlüsseltes Inhaltsverzeichnis (Titel, Reihenfolge der Bilder) |
+| `img/<id>.enc` | verschlüsselte Bilder (JPEG) |
+
+## Technik
+
+Kotlin, Jetpack Compose (Material 3), AndroidX Biometric, Android-Keystore, AppAuth (OAuth 2.0 mit PKCE),
+OkHttp, Microsoft Graph. Lokal bauen: `./gradlew assembleDebug` (Android SDK nötig).
+
+Lizenz: Apache 2.0

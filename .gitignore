@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+*.jks
+*.keystore
+
+# Signatur-Zugangsdaten nie ins Git
+keystore.properties
+
+# Schluessel-Uebergabe (nach HiDrive\Sync\Schluessel\pictresor verschieben)
+_schluessel/

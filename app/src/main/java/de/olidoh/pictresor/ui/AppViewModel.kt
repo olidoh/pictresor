@@ -21,7 +21,10 @@ import de.olidoh.pictresor.R
 import de.olidoh.pictresor.auth.NotSignedInException
 import de.olidoh.pictresor.container
 import de.olidoh.pictresor.crypto.BioCancelledException
+import de.olidoh.pictresor.data.Categories
 import de.olidoh.pictresor.data.Doc
+import de.olidoh.pictresor.data.Index
+import de.olidoh.pictresor.data.Rubrics
 import de.olidoh.pictresor.data.ImageUtil
 import de.olidoh.pictresor.data.PdfImport
 import de.olidoh.pictresor.onedrive.SyncEngine
@@ -44,6 +47,7 @@ sealed interface Screen {
     data class Edit(val docId: String?) : Screen
     data class View(val docId: String, val page: Int = 0) : Screen
     data object Settings : Screen
+    data object Categories : Screen
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -55,6 +59,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf<Screen>(if (c.vault.exists()) Screen.Lock else Screen.Setup)
     var docs by mutableStateOf<List<Doc>>(emptyList())
         private set
+
+    /** Gespeicherte Rubrik-Liste; null = noch nie bearbeitet (dann gelten die Vorgaben). */
+    var rubrics by mutableStateOf<Rubrics?>(null)
+        private set
+
+    /** Alle Rubriken in Anzeige-Reihenfolge. */
+    val categories: List<String> get() = Categories.all(docs, rubrics)
     var busy by mutableStateOf(false)
         private set
     var syncing by mutableStateOf(false)
@@ -168,6 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         closeSearch()
         thumbs.evictAll()
         docs = emptyList()
+        rubrics = null
         screen = Screen.Lock
     }
 
@@ -179,8 +191,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- Dokumente ----------------
 
     private suspend fun reloadDocs() {
-        val all = withContext(Dispatchers.IO) { c.vault.loadIndex() }
-        docs = all.filterNot { it.deleted }.sortedBy { it.title.lowercase() }
+        val index = withContext(Dispatchers.IO) { c.vault.load() }
+        docs = index.docs.filterNot { it.deleted }.sortedBy { it.title.lowercase() }
+        rubrics = index.rubrics
     }
 
     fun doc(id: String): Doc? = docs.find { it.id == id }
@@ -224,7 +237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { ids.forEach { c.vault.deletePage(it) } }
     }
 
-    fun saveDoc(id: String?, title: String, category: String, pages: List<String>, addedInSession: Collection<String>) {
+    fun saveDoc(id: String?, title: String, categories: List<String>, pages: List<String>, addedInSession: Collection<String>) {
         runBusy {
             val docId = id ?: UUID.randomUUID().toString()
             withContext(Dispatchers.IO) {
@@ -237,7 +250,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         id = docId,
                         title = title.trim().ifBlank { "Ohne Titel" },
                         pages = pages,
-                        category = category.trim(),
+                        categories = categories,
                         updatedAt = System.currentTimeMillis(),
                     )
                     all.removeAll { it.id == docId }
@@ -268,6 +281,92 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             requestSync()
         }
     }
+
+    // ---------------- Rubriken ----------------
+
+    /**
+     * Ändert das Inhaltsverzeichnis unter Sperre: [docFn] liefert für ein Dokument die neuen Rubriken
+     * (oder null = unverändert), [namesFn] die neue Rubrik-Liste (oder null = Liste nicht anfassen).
+     */
+    private fun editCategories(
+        done: String?,
+        namesFn: ((List<String>) -> List<String>)?,
+        docFn: (Doc) -> List<String>?,
+    ) {
+        runBusy {
+            withContext(Dispatchers.IO) {
+                indexLock.withLock {
+                    val index = c.vault.load()
+                    val now = System.currentTimeMillis()
+                    val docs = index.docs.map { d ->
+                        if (d.deleted) return@map d
+                        val cats = docFn(d)?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()
+                        if (cats == null || cats == d.categories) d else d.copy(categories = cats, updatedAt = now)
+                    }
+                    val rubrics = if (namesFn == null) index.rubrics else {
+                        val current = Categories.all(index.docs.filterNot { it.deleted }, index.rubrics)
+                        Rubrics(namesFn(current).map { it.trim() }.filter { it.isNotEmpty() }.distinct(), now)
+                    }
+                    c.vault.save(Index(docs, rubrics))
+                }
+            }
+            reloadDocs()
+            if (done != null) message = done
+            requestSync()
+        }
+    }
+
+    private fun checkName(name: String, except: String? = null): String? {
+        val n = name.trim()
+        return when {
+            n.isEmpty() -> { message = "Bitte einen Namen eingeben."; null }
+            n.equals(Categories.NONE_LABEL, ignoreCase = true) -> { message = "„${Categories.NONE_LABEL}“ ist reserviert."; null }
+            n != except && categories.any { it.equals(n, ignoreCase = true) && it != except } -> {
+                message = "Die Rubrik „$n“ gibt es schon."; null
+            }
+            else -> n.take(Categories.MAX_LENGTH)
+        }
+    }
+
+    fun addCategory(name: String) {
+        val n = checkName(name) ?: return
+        editCategories("Rubrik „$n“ angelegt.", { it + n }) { null }
+    }
+
+    /** Benennt eine Rubrik um; alle Dokumente darin wandern mit. */
+    fun renameCategory(old: String, new: String) {
+        val n = checkName(new, except = old) ?: return
+        if (n == old) return
+        if (categoryFilter == old) categoryFilter = n
+        editCategories(
+            "Rubrik in „$n“ umbenannt.",
+            { names -> names.map { if (it == old) n else it } },
+        ) { d -> if (old in d.categories) d.categories.map { if (it == old) n else it } else null }
+    }
+
+    /** Löscht eine Rubrik; die Dokumente bleiben erhalten und verlieren nur diese Zuordnung. */
+    fun deleteCategory(name: String) {
+        if (categoryFilter == name) categoryFilter = null
+        editCategories("Rubrik „$name“ gelöscht.", { names -> names - name }) { d ->
+            if (name in d.categories) d.categories - name else null
+        }
+    }
+
+    fun moveCategory(name: String, up: Boolean) {
+        editCategories(null, { names ->
+            val i = names.indexOf(name)
+            val j = if (up) i - 1 else i + 1
+            if (i < 0 || j !in names.indices) names
+            else names.toMutableList().apply { add(j, removeAt(i)) }
+        }) { null }
+    }
+
+    /** Ordnet ein Dokument einer oder mehreren Rubriken zu (verschieben bzw. zusätzlich verknüpfen). */
+    fun setDocCategories(docId: String, categories: List<String>) {
+        editCategories("Rubriken geändert.", null) { d -> if (d.id == docId) categories else null }
+    }
+
+    fun docCount(category: String): Int = docs.count { category in it.categories }
 
     /** Entschlüsselt eine Seite und liefert sie als Bild (verkleinert auf ungefähr [maxPx]); null = nicht vorhanden. */
     suspend fun bitmap(pageId: String, maxPx: Int): Bitmap? {

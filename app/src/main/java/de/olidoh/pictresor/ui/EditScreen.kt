@@ -49,12 +49,14 @@ private val titleSuggestions = listOf(
 fun EditScreen(vm: AppViewModel, docId: String?) {
     val original = remember(docId) { docId?.let { vm.doc(it) } }
     var title by rememberSaveable(docId) { mutableStateOf(original?.title ?: "") }
-    var category by rememberSaveable(docId) {
-        mutableStateOf(original?.category ?: vm.categoryFilter.orEmpty())
+    // Mehrere Rubriken möglich: das Dokument erscheint dann in jeder davon (verknüpft, keine Kopie)
+    var selected by rememberSaveable(docId) {
+        mutableStateOf(original?.categories ?: listOfNotNull(vm.categoryFilter?.takeIf { it.isNotBlank() }))
     }
     var newCategoryDialog by remember { mutableStateOf(false) }
-    val categories = remember(vm.docs, category) {
-        (Categories.all(vm.docs) + listOf(category)).filter { it.isNotBlank() }.distinct()
+    val categories = (vm.categories + selected).filter { it.isNotBlank() }.distinct()
+    fun toggle(c: String) {
+        selected = if (c in selected) selected - c else selected + c
     }
     val pages = remember(docId) { mutableStateListOf<String>().apply { addAll(original?.pages.orEmpty()) } }
     val added = remember(docId) { mutableStateListOf<String>() }
@@ -91,7 +93,7 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
                     if (docId != null) {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Dokument löschen") }
                     }
-                    IconButton(onClick = { vm.saveDoc(docId, title, category, pages.toList(), added.toList()) }, enabled = !vm.busy) {
+                    IconButton(onClick = { vm.saveDoc(docId, title, categories.filter { it in selected }, pages.toList(), added.toList()) }, enabled = !vm.busy) {
                         Icon(Icons.Filled.Check, contentDescription = "Speichern")
                     }
                 },
@@ -118,7 +120,7 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         titleSuggestions.take(3).forEach { (s, cat) ->
                             SuggestionChip(
-                                onClick = { title = s; if (category.isBlank()) category = cat },
+                                onClick = { title = s; if (selected.isEmpty() && cat in vm.categories) selected = listOf(cat) },
                                 label = { Text(s) },
                             )
                         }
@@ -127,13 +129,18 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
             }
             item {
                 Column {
-                Text("Rubrik", style = MaterialTheme.typography.titleSmall)
+                Text("Rubriken", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Mehrere wählbar – das Dokument erscheint dann in jeder dieser Rubriken.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     categories.forEach { c ->
                         FilterChip(
-                            selected = category == c,
-                            onClick = { category = if (category == c) "" else c },
+                            selected = c in selected,
+                            onClick = { toggle(c) },
                             label = { Text(c) },
                         )
                     }
@@ -224,27 +231,10 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
     }
 
     if (newCategoryDialog) {
-        var text by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { newCategoryDialog = false },
-            title = { Text("Neue Rubrik") },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(30) },
-                    label = { Text("Name, z. B. Reisen") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { category = text.trim(); newCategoryDialog = false },
-                    enabled = text.isNotBlank(),
-                ) { Text("Übernehmen") }
-            },
-            dismissButton = { TextButton(onClick = { newCategoryDialog = false }) { Text("Abbrechen") } },
-        )
+        NameDialog(title = "Neue Rubrik", initial = "", confirm = "Übernehmen", onDismiss = { newCategoryDialog = false }) { n ->
+            if (n.isNotBlank() && !n.equals(Categories.NONE_LABEL, ignoreCase = true) && n !in selected) selected = selected + n
+            newCategoryDialog = false
+        }
     }
 
     if (confirmDelete && docId != null) {

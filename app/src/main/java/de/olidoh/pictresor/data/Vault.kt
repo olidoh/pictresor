@@ -18,15 +18,31 @@ data class Doc(
     val id: String,
     val title: String,
     val pages: List<String> = emptyList(),
-    /** Rubrik, z. B. "Kreditkarten"; leer = ohne Rubrik. */
+    /**
+     * Erste Rubrik, nur noch für ältere App-Versionen (bis 0.1.x mit nur einer Rubrik je Dokument).
+     * Wird beim Speichern automatisch aus [categories] gesetzt.
+     */
     val category: String = "",
+    /** Rubriken, in denen das Dokument erscheint (verknüpft, kein Duplikat); leer = ohne Rubrik. */
+    val categories: List<String> = emptyList(),
     val updatedAt: Long,
     /** Gelöschte Dokumente bleiben als Markierung erhalten, damit die Löschung auf andere Geräte synchronisiert wird. */
     val deleted: Boolean = false,
 )
 
+/** Ältere Daten (nur [Doc.category]) auf die Liste [Doc.categories] umstellen und bereinigen. */
+fun Doc.normalized(): Doc {
+    val cats = (categories.ifEmpty { listOf(category) }).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    return copy(categories = cats, category = cats.firstOrNull().orEmpty())
+}
+
+/** Eigene Reihenfolge und Namen der Rubriken; [updatedAt] entscheidet beim Abgleich zwischen Geräten. */
 @Serializable
-private data class Index(val docs: List<Doc> = emptyList())
+data class Rubrics(val names: List<String>, val updatedAt: Long)
+
+/** Inhaltsverzeichnis: Dokumente und (ab Rubriken-Verwaltung) die gespeicherte Rubrik-Liste. */
+@Serializable
+data class Index(val docs: List<Doc> = emptyList(), val rubrics: Rubrics? = null)
 
 /** Unverschlüsselter Kopf des Tresors (vault.json): enthält nur den mit dem Passwort verschlüsselten Datenschlüssel. */
 @Serializable
@@ -98,7 +114,7 @@ class Vault(context: Context) {
         writeAtomic(headerFile, Header.wrap(UUID.randomUUID().toString(), dataKey, password).toBytes())
         key = SecretKeySpec(dataKey, "AES")
         dataKey.fill(0)
-        saveIndex(emptyList())
+        save(Index())
     }
 
     /** Übernimmt einen Tresor-Kopf aus OneDrive (Wiederherstellung auf neuem Gerät oder neues Passwort). */
@@ -139,17 +155,26 @@ class Vault(context: Context) {
 
     // ---- Inhaltsverzeichnis ----
 
-    fun loadIndex(): List<Doc> = if (!indexFile.exists()) emptyList() else decodeIndex(indexFile.readBytes())
+    fun load(): Index = if (!indexFile.exists()) Index() else decode(indexFile.readBytes())
 
-    fun saveIndex(docs: List<Doc>) = writeAtomic(indexFile, encodeIndex(docs))
+    fun save(index: Index) = writeAtomic(indexFile, encode(index))
+
+    fun loadIndex(): List<Doc> = load().docs
+
+    /** Speichert die Dokumente und behält die gespeicherte Rubrik-Liste. */
+    fun saveIndex(docs: List<Doc>) = save(load().copy(docs = docs))
 
     fun indexBytes(): ByteArray = indexFile.readBytes()
 
-    fun decodeIndex(bytes: ByteArray): List<Doc> =
-        json.decodeFromString<Index>(String(Crypto.decrypt(requireKey(), bytes, AAD_INDEX))).docs
+    fun decode(bytes: ByteArray): Index {
+        val index = json.decodeFromString<Index>(String(Crypto.decrypt(requireKey(), bytes, AAD_INDEX)))
+        return index.copy(docs = index.docs.map { it.normalized() })
+    }
 
-    private fun encodeIndex(docs: List<Doc>): ByteArray =
-        Crypto.encrypt(requireKey(), json.encodeToString(Index(docs)).toByteArray(), AAD_INDEX)
+    private fun encode(index: Index): ByteArray {
+        val clean = index.copy(docs = index.docs.map { it.normalized() })
+        return Crypto.encrypt(requireKey(), json.encodeToString(clean).toByteArray(), AAD_INDEX)
+    }
 
     // ---- Seiten (Bilder) ----
 

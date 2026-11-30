@@ -2,6 +2,7 @@ package de.olidoh.pictresor.onedrive
 
 import de.olidoh.pictresor.data.Doc
 import de.olidoh.pictresor.data.Header
+import de.olidoh.pictresor.data.Index
 import de.olidoh.pictresor.data.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,9 +39,14 @@ class SyncEngine(private val vault: Vault, private val graph: GraphClient) {
         }
 
         // 2. Inhaltsverzeichnis zusammenführen
-        val remoteDocs = graph.read(INDEX)?.let { vault.decodeIndex(it) } ?: emptyList()
-        val merged = merge(vault.loadIndex(), remoteDocs)
-        vault.saveIndex(merged)
+        val remoteIndex = graph.read(INDEX)?.let { vault.decode(it) } ?: Index()
+        val localIndex = vault.load()
+        val mergedIndex = Index(
+            docs = merge(localIndex.docs, remoteIndex.docs),
+            rubrics = listOfNotNull(localIndex.rubrics, remoteIndex.rubrics).maxByOrNull { it.updatedAt },
+        )
+        vault.save(mergedIndex)
+        val merged = mergedIndex.docs
         val referenced = merged.filterNot { it.deleted }.flatMap { it.pages }.toSet()
 
         // 3. Bilder abgleichen (erst Bilder, dann das Verzeichnis hochladen)
@@ -79,7 +85,13 @@ class SyncEngine(private val vault: Vault, private val graph: GraphClient) {
         private const val DAY = 24 * HOUR
         private fun pagePath(id: String) = "$IMG_DIR/$id.enc"
 
+        /**
+         * Neueste Änderung je Dokument gewinnt. Bei gleichem Zeitstempel gewinnt die Fassung mit mehr Rubriken,
+         * weil ältere App-Versionen beim Weiterreichen die zusätzlichen Rubriken nicht kennen.
+         */
         fun merge(a: List<Doc>, b: List<Doc>): List<Doc> =
-            (a + b).groupBy { it.id }.map { (_, versions) -> versions.maxBy { it.updatedAt } }
+            (a + b).groupBy { it.id }.map { (_, versions) ->
+                versions.maxWith(compareBy<Doc>({ it.updatedAt }, { it.categories.size }))
+            }
     }
 }

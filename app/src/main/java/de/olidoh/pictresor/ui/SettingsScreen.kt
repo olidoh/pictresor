@@ -97,6 +97,10 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
                 )
             }
 
+            Section("Rubriken") {
+                Text("Rubriken anlegen, umbenennen, löschen und sortieren.")
+                OutlinedButton(onClick = { vm.screen = Screen.Categories }) { Text("Rubriken verwalten") }
+            }
             Section("Passwort ändern") { ChangePassword(vm) }
 
             Text(

@@ -1,6 +1,11 @@
 package de.olidoh.pictresor.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,7 +19,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
@@ -36,11 +43,15 @@ import de.olidoh.pictresor.data.Doc
 @Composable
 fun HomeScreen(vm: AppViewModel) {
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    BackHandler(enabled = vm.searchOpen) { vm.closeSearch() }
     Scaffold(
         topBar = {
             TresorTopBar(
                 title = { Text("PicTresor") },
                 actions = {
+                    IconButton(onClick = { if (vm.searchOpen) vm.closeSearch() else vm.searchOpen = true }) {
+                        Icon(Icons.Filled.Search, contentDescription = "Suchen")
+                    }
                     IconButton(onClick = { vm.toggleListView() }) {
                         if (vm.listView) Icon(Icons.Filled.GridView, contentDescription = "Kachelansicht")
                         else Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Listenansicht")
@@ -102,13 +113,16 @@ private fun DocCollection(vm: AppViewModel) {
     val filter = vm.categoryFilter
     LaunchedEffect(used) { if (filter != null && filter !in used) vm.categoryFilter = null }
 
+    val q = normalize(vm.searchQuery)
     val shown = vm.docs.filter { filter == null || it.category.trim() == filter }
+        .filter { q.isEmpty() || normalize(it.title + " " + it.category).contains(q) }
     val groups = shown.groupBy { it.category.trim() }.toList()
         .sortedBy { (cat, _) -> Categories.order(cat, all) }
     // Überschriften nur, wenn es überhaupt Rubriken gibt und nicht gefiltert wird
     val headers = filter == null && used.any { it.isNotEmpty() }
 
     Column(Modifier.fillMaxSize()) {
+        if (vm.searchOpen) SearchField(vm)
         if (chips.size > 1 || used.any { it.isNotEmpty() }) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -127,7 +141,11 @@ private fun DocCollection(vm: AppViewModel) {
                 }
             }
         }
-        if (vm.listView) {
+        if (shown.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text("Keine Treffer für „${vm.searchQuery.trim()}“.", textAlign = TextAlign.Center)
+            }
+        } else if (vm.listView) {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = 96.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -161,6 +179,31 @@ private fun DocCollection(vm: AppViewModel) {
             }
         }
     }
+}
+
+/** Groß-/Kleinschreibung, Umlaute und Bindestriche bei der Suche ignorieren ("ec karte" findet "EC-Karte"). */
+private fun normalize(text: String): String =
+    text.lowercase()
+        .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+
+@Composable
+private fun SearchField(vm: AppViewModel) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    OutlinedTextField(
+        value = vm.searchQuery,
+        onValueChange = { vm.searchQuery = it },
+        placeholder = { Text("Suchen nach Titel oder Rubrik") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            IconButton(onClick = { vm.closeSearch() }) { Icon(Icons.Filled.Close, contentDescription = "Suche schließen") }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp).focusRequester(focus),
+    )
 }
 
 @Composable

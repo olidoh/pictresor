@@ -72,6 +72,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Rubrik-Filter auf der Startseite: null = alle, "" = ohne Rubrik. */
     var categoryFilter by mutableStateOf<String?>(null)
 
+    /** Suche auf der Startseite (Titel und Rubrik). */
+    var searchOpen by mutableStateOf(false)
+    var searchQuery by mutableStateOf("")
+
+    fun closeSearch() {
+        searchOpen = false
+        searchQuery = ""
+    }
+
     fun toggleListView() {
         listView = !listView
         prefs.edit().putBoolean("listView", listView).apply()
@@ -156,6 +165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun lock() {
         if (!c.vault.isUnlocked) return
         c.vault.lock()
+        closeSearch()
         thumbs.evictAll()
         docs = emptyList()
         screen = Screen.Lock

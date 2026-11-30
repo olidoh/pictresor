@@ -12,6 +12,9 @@ Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchro
   Fingerabdrücken automatisch ungültig).
 - **Dokumente** mit beliebig vielen Bildern: Foto direkt aus der App (landet nicht in der Galerie) oder aus der Galerie.
   Bei zwei Bildern heißen sie automatisch „Vorderseite“ und „Rückseite“.
+- **Rubriken**: anlegen, umbenennen, löschen und sortieren (Startseite › „Rubriken“ oder Einstellungen). Ein Dokument
+  kann in mehreren Rubriken stehen, ohne Kopie: lange auf das Dokument drücken (oder in der Anzeige auf das
+  Ordner-Symbol), dann Haken setzen bzw. entfernen – so wird es verschoben oder zusätzlich verknüpft.
 - **Anzeige auf Knopfdruck**: Kachel antippen, durch die Seiten wischen, Doppeltippen zum Vergrößern; der Bildschirm
   wird dabei auf volle Helligkeit gestellt.
 - **Verknüpfung auf dem Startbildschirm** je Dokument (nach dem Entsperren öffnet sich direkt das Dokument).

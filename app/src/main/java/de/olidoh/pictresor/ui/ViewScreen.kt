@@ -11,6 +11,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
@@ -49,6 +50,8 @@ fun ViewScreen(vm: AppViewModel, docId: String, startPage: Int) {
     val pagerState = rememberPagerState(initialPage = startPage.coerceIn(0, (doc.pages.size - 1).coerceAtLeast(0))) { doc.pages.size }
     var zoomed by remember { mutableStateOf(false) }
     LaunchedEffect(pagerState.currentPage) { zoomed = false }
+    var assign by remember { mutableStateOf(false) }
+    if (assign) CategoryAssignDialog(vm, doc, onDismiss = { assign = false })
 
     Scaffold(
         topBar = {
@@ -60,6 +63,9 @@ fun ViewScreen(vm: AppViewModel, docId: String, startPage: Int) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { assign = true }) {
+                        Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = "Rubriken: verschieben oder verknüpfen")
+                    }
                     IconButton(onClick = { vm.pinShortcut(doc) }) {
                         Icon(Icons.Filled.AddToHomeScreen, contentDescription = "Verknüpfung auf dem Startbildschirm")
                     }

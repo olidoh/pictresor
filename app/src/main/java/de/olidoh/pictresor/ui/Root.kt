@@ -30,6 +30,7 @@ fun PicTresorRoot(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> 
             is Screen.Edit -> EditScreen(vm, s.docId)
             is Screen.View -> ViewScreen(vm, s.docId, s.page)
             Screen.Settings -> SettingsScreen(vm, activity, onSignIn)
+            Screen.Categories -> CategoriesScreen(vm)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }

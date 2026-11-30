@@ -18,6 +18,8 @@ data class Doc(
     val id: String,
     val title: String,
     val pages: List<String> = emptyList(),
+    /** Rubrik, z. B. "Kreditkarten"; leer = ohne Rubrik. */
+    val category: String = "",
     val updatedAt: Long,
     /** Gelöschte Dokumente bleiben als Markierung erhalten, damit die Löschung auf andere Geräte synchronisiert wird. */
     val deleted: Boolean = false,

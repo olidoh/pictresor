@@ -5,11 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import de.olidoh.pictresor.data.Categories
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -32,12 +35,27 @@ fun pageLabel(index: Int, count: Int): String = when {
     else -> "Bild ${index + 1}"
 }
 
-private val titleSuggestions = listOf("Kreditkarte", "Personalausweis", "Führerschein", "Krankenkassenkarte", "EC-Karte")
+/** Titelvorschläge mit passender Rubrik. */
+private val titleSuggestions = listOf(
+    "Kreditkarte" to "Kreditkarten",
+    "Personalausweis" to "Persönliche Dokumente",
+    "Führerschein" to "Persönliche Dokumente",
+    "Krankenkassenkarte" to "Versicherung & Gesundheit",
+    "EC-Karte" to "Kreditkarten",
+)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditScreen(vm: AppViewModel, docId: String?) {
     val original = remember(docId) { docId?.let { vm.doc(it) } }
     var title by rememberSaveable(docId) { mutableStateOf(original?.title ?: "") }
+    var category by rememberSaveable(docId) {
+        mutableStateOf(original?.category ?: vm.categoryFilter.orEmpty())
+    }
+    var newCategoryDialog by remember { mutableStateOf(false) }
+    val categories = remember(vm.docs, category) {
+        (Categories.all(vm.docs) + listOf(category)).filter { it.isNotBlank() }.distinct()
+    }
     val pages = remember(docId) { mutableStateListOf<String>().apply { addAll(original?.pages.orEmpty()) } }
     val added = remember(docId) { mutableStateListOf<String>() }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -50,10 +68,14 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
 
     val captureUri = remember { vm.newCaptureUri() }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) vm.importImage(captureUri) { id -> pages += id; added += id }
+        if (ok) vm.importFile(captureUri) { ids -> pages += ids; added += ids }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) vm.importImage(uri) { id -> pages += id; added += id }
+        if (uri != null) vm.importFile(uri) { ids -> pages += ids; added += ids }
+    }
+    // Dateiauswahl für PDF und Bilder (auch aus OneDrive, Downloads usw.)
+    val document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importFile(uri) { ids -> pages += ids; added += ids }
     }
 
     Scaffold(
@@ -69,7 +91,7 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
                     if (docId != null) {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Dokument löschen") }
                     }
-                    IconButton(onClick = { vm.saveDoc(docId, title, pages.toList(), added.toList()) }, enabled = !vm.busy) {
+                    IconButton(onClick = { vm.saveDoc(docId, title, category, pages.toList(), added.toList()) }, enabled = !vm.busy) {
                         Icon(Icons.Filled.Check, contentDescription = "Speichern")
                     }
                 },
@@ -94,21 +116,44 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
             if (title.isBlank()) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        titleSuggestions.take(3).forEach { s ->
-                            SuggestionChip(onClick = { title = s }, label = { Text(s) })
+                        titleSuggestions.take(3).forEach { (s, cat) ->
+                            SuggestionChip(
+                                onClick = { title = s; if (category.isBlank()) category = cat },
+                                label = { Text(s) },
+                            )
                         }
                     }
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column {
+                Text("Rubrik", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.forEach { c ->
+                        FilterChip(
+                            selected = category == c,
+                            onClick = { category = if (category == c) "" else c },
+                            label = { Text(c) },
+                        )
+                    }
+                    AssistChip(
+                        onClick = { newCategoryDialog = true },
+                        label = { Text("Neue Rubrik") },
+                        leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp)) },
+                    )
+                }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { vm.externalActivity = true; camera.launch(captureUri) },
                         enabled = !vm.busy,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Filled.PhotoCamera, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Foto")
                     }
                     OutlinedButton(
@@ -120,8 +165,20 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Galerie")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            vm.externalActivity = true
+                            document.launch(arrayOf("application/pdf", "image/*"))
+                        },
+                        enabled = !vm.busy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Filled.AttachFile, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("PDF")
                     }
                 }
             }
@@ -129,7 +186,8 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
             if (pages.isEmpty()) {
                 item {
                     Text(
-                        "Füge ein oder mehrere Bilder hinzu, z. B. zuerst die Vorderseite, dann die Rückseite.",
+                        "Füge ein oder mehrere Bilder hinzu, z. B. zuerst die Vorderseite, dann die Rückseite. " +
+                            "Bei einer PDF wird jede Seite als eigenes Bild übernommen.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -163,6 +221,30 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
                 )
             }
         }
+    }
+
+    if (newCategoryDialog) {
+        var text by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { newCategoryDialog = false },
+            title = { Text("Neue Rubrik") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(30) },
+                    label = { Text("Name, z. B. Reisen") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { category = text.trim(); newCategoryDialog = false },
+                    enabled = text.isNotBlank(),
+                ) { Text("Übernehmen") }
+            },
+            dismissButton = { TextButton(onClick = { newCategoryDialog = false }) { Text("Abbrechen") } },
+        )
     }
 
     if (confirmDelete && docId != null) {

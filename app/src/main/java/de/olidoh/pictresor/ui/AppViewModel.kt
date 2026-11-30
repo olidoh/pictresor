@@ -23,6 +23,7 @@ import de.olidoh.pictresor.container
 import de.olidoh.pictresor.crypto.BioCancelledException
 import de.olidoh.pictresor.data.Doc
 import de.olidoh.pictresor.data.ImageUtil
+import de.olidoh.pictresor.data.PdfImport
 import de.olidoh.pictresor.onedrive.SyncEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,6 +64,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var lastSync by mutableStateOf(prefs.getLong("lastSync", 0L))
         private set
+
+    /** Listenansicht statt Kacheln (bleibt gespeichert). */
+    var listView by mutableStateOf(prefs.getBoolean("listView", false))
+        private set
+
+    /** Rubrik-Filter auf der Startseite: null = alle, "" = ohne Rubrik. */
+    var categoryFilter by mutableStateOf<String?>(null)
+
+    fun toggleListView() {
+        listView = !listView
+        prefs.edit().putBoolean("listView", listView).apply()
+    }
 
     /** Dokument, das nach dem Entsperren geöffnet werden soll (z. B. aus einer Startbildschirm-Verknüpfung). */
     private var pendingDocId: String? = null
@@ -169,20 +182,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
     }
 
-    /** Liest ein Bild (Kamera oder Galerie), verschlüsselt es und löscht die unverschlüsselte Kamera-Datei. */
-    fun importImage(uri: Uri, onAdded: (String) -> Unit) {
+    /**
+     * Liest ein Bild oder eine PDF-Datei (Kamera, Galerie oder Dateiauswahl) ein, verschlüsselt jede Seite
+     * als Bild und löscht die unverschlüsselte Kamera-Datei.
+     */
+    fun importFile(uri: Uri, onAdded: (List<String>) -> Unit) {
         runBusy {
             val ctx = getApplication<Application>()
-            val id = withContext(Dispatchers.IO) {
+            val ids = withContext(Dispatchers.IO) {
                 try {
-                    val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw java.io.IOException("Bild konnte nicht geöffnet werden")
-                    c.vault.addPage(ImageUtil.normalize(raw))
+                    val type = ctx.contentResolver.getType(uri).orEmpty()
+                    val isPdf = type == "application/pdf" || uri.toString().lowercase().endsWith(".pdf")
+                    if (isPdf) {
+                        val pages = PdfImport.render(ctx, uri)
+                        pages.map { c.vault.addPage(it) }
+                    } else {
+                        val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw java.io.IOException("Datei konnte nicht geöffnet werden")
+                        listOf(c.vault.addPage(ImageUtil.normalize(raw)))
+                    }
                 } finally {
                     File(ctx.cacheDir, "capture").listFiles()?.forEach { it.delete() }
                 }
             }
-            onAdded(id)
+            if (ids.size > 1) message = "${ids.size} Seiten aus der PDF übernommen."
+            onAdded(ids)
         }
     }
 
@@ -190,7 +214,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { ids.forEach { c.vault.deletePage(it) } }
     }
 
-    fun saveDoc(id: String?, title: String, pages: List<String>, addedInSession: Collection<String>) {
+    fun saveDoc(id: String?, title: String, category: String, pages: List<String>, addedInSession: Collection<String>) {
         runBusy {
             val docId = id ?: UUID.randomUUID().toString()
             withContext(Dispatchers.IO) {
@@ -199,7 +223,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val old = all.find { it.id == docId }
                     val removed = (old?.pages.orEmpty() + addedInSession).toSet() - pages.toSet()
                     removed.forEach { c.vault.deletePage(it) }
-                    val doc = Doc(docId, title.trim().ifBlank { "Ohne Titel" }, pages, System.currentTimeMillis())
+                    val doc = Doc(
+                        id = docId,
+                        title = title.trim().ifBlank { "Ohne Titel" },
+                        pages = pages,
+                        category = category.trim(),
+                        updatedAt = System.currentTimeMillis(),
+                    )
                     all.removeAll { it.id == docId }
                     all += doc
                     c.vault.saveIndex(all)
@@ -218,7 +248,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val all = c.vault.loadIndex().toMutableList()
                     all.find { it.id == id }?.pages?.forEach { c.vault.deletePage(it) }
                     all.removeAll { it.id == id }
-                    all += Doc(id, "", emptyList(), System.currentTimeMillis(), deleted = true)
+                    all += Doc(id = id, title = "", updatedAt = System.currentTimeMillis(), deleted = true)
                     c.vault.saveIndex(all)
                 }
             }

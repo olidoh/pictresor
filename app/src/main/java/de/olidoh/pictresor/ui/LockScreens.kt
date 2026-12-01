@@ -80,7 +80,7 @@ fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit) {
             AppLogo()
             Text(
                 "Deine Bilder (z. B. Kreditkarte, Ausweis, Versichertenkarte) werden verschlüsselt auf dem Gerät " +
-                    "und in deinem OneDrive gespeichert. Ohne Passwort kann sie niemand ansehen.",
+                    "und auf Wunsch in deinem OneDrive, deiner Nextcloud oder auf deiner Synology NAS gespeichert. Ohne Passwort kann sie niemand ansehen.",
                 textAlign = TextAlign.Center,
             )
             PasswordField(pw, { pw = it }, "App-Passwort (mind. 8 Zeichen)")
@@ -96,17 +96,7 @@ fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit) {
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Schon auf einem anderen Gerät eingerichtet?", style = MaterialTheme.typography.titleSmall)
-            OutlinedButton(
-                onClick = onSignIn,
-                enabled = !vm.busy && vm.hasClientId(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Aus OneDrive wiederherstellen") }
-            if (!vm.hasClientId()) {
-                Text(
-                    "OneDrive ist in dieser Version nicht eingerichtet (Client-ID fehlt).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            SyncTargetButtons(vm, onSignIn, "Wiederherstellen aus")
             if (vm.busy) CircularProgressIndicator()
         }
     }

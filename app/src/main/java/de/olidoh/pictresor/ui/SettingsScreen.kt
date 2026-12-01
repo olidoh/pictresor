@@ -13,13 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.olidoh.pictresor.BuildConfig
+import de.olidoh.pictresor.sync.SyncKind
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> Unit) {
     BackHandler { vm.screen = Screen.Home }
-    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val connected = vm.syncConnected()
     var bioOn by remember { mutableStateOf(vm.bioEnabled()) }
     // Nach dem Fingerabdruck-Dialog den tatsächlichen Stand übernehmen
     LaunchedEffect(vm.message) { bioOn = vm.bioEnabled() }
@@ -40,14 +40,11 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Section("OneDrive") {
+            Section("Synchronisierung") {
+                val kind = vm.syncKind
                 when {
-                    !vm.hasClientId() -> Text(
-                        "In dieser Version ist keine Microsoft-Client-ID hinterlegt. " +
-                            "Sie wird beim Bauen über die GitHub-Variable MS_CLIENT_ID gesetzt.",
-                    )
-                    signedIn -> {
-                        Text("Verbunden" + (vm.accountName?.let { " als $it" } ?: ""))
+                    connected && kind != null -> {
+                        Text("Verbunden mit ${kind.label}" + (vm.accountName?.let { " ($it)" } ?: ""))
                         Text(
                             "Letzte Synchronisierung: ${vm.lastSyncText()}",
                             style = MaterialTheme.typography.bodySmall,
@@ -55,21 +52,37 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = { vm.requestSync(manual = true) }, enabled = !vm.syncing) { Text("Jetzt synchronisieren") }
-                            OutlinedButton(onClick = { vm.signOut() }) { Text("Abmelden") }
+                            OutlinedButton(onClick = { vm.disconnect() }) { Text("Trennen") }
                         }
                         if (vm.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(
+                            when (kind) {
+                                SyncKind.ONEDRIVE -> "Gespeichert wird im Ordner OneDrive › Apps › pictresor"
+                                else -> "Gespeichert wird im Ordner „${vm.savedWebDavConfig(kind).folder}“"
+                            } + " – nur verschlüsselt. Ohne dein App-Passwort sieht dort niemand die Bilder. " +
+                                "Ohne Internet funktioniert die App ganz normal; abgeglichen wird, sobald wieder Netz da ist.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    kind == SyncKind.ONEDRIVE -> {
+                        Text("Die OneDrive-Anmeldung ist abgelaufen.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = onSignIn, enabled = !vm.busy && vm.hasClientId()) { Text("Neu anmelden") }
+                            OutlinedButton(onClick = { vm.disconnect() }) { Text("Trennen") }
+                        }
                     }
                     else -> {
                         Text("Nicht verbunden. Die Bilder liegen nur auf diesem Gerät.")
-                        Button(onClick = onSignIn, enabled = !vm.busy) { Text("Mit OneDrive verbinden") }
+                        Text(
+                            "Wähle, wo der Tresor verschlüsselt gespiegelt werden soll. Beim ersten Abgleich wird er " +
+                                "vollständig dorthin hochgeladen; zum Umziehen einfach trennen und ein anderes Ziel verbinden.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SyncTargetButtons(vm, onSignIn, "Verbinden mit")
                     }
                 }
-                Text(
-                    "Gespeichert wird im Ordner OneDrive › Apps › pictresor – nur verschlüsselt. " +
-                        "Microsoft und andere Personen mit Zugriff auf dein OneDrive sehen keine Bilder.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             Section("Entsperren") {

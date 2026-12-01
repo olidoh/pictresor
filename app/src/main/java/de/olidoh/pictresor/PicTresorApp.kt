@@ -6,7 +6,8 @@ import de.olidoh.pictresor.auth.AuthManager
 import de.olidoh.pictresor.crypto.BioLock
 import de.olidoh.pictresor.data.Vault
 import de.olidoh.pictresor.onedrive.GraphClient
-import de.olidoh.pictresor.onedrive.SyncEngine
+import de.olidoh.pictresor.sync.SyncEngine
+import de.olidoh.pictresor.sync.SyncTargets
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -30,7 +31,8 @@ class Container(context: Context) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
     val graph = GraphClient(http, auth)
-    val sync = SyncEngine(vault, graph)
+    val targets = SyncTargets(context, http, auth, graph)
+    val sync = SyncEngine(vault)
 }
 
 val Context.container: Container get() = (applicationContext as PicTresorApp).container

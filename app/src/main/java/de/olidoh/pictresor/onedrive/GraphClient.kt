@@ -1,8 +1,12 @@
 package de.olidoh.pictresor.onedrive
 
 import de.olidoh.pictresor.auth.AuthManager
+import de.olidoh.pictresor.sync.RemoteException
+import de.olidoh.pictresor.sync.RemoteFile
+import de.olidoh.pictresor.sync.RemoteStore
+import de.olidoh.pictresor.sync.SyncKind
+import de.olidoh.pictresor.sync.retrying
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -13,10 +17,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.time.Instant
-
-class GraphException(val code: Int, message: String) : IOException(message)
-
-data class RemoteFile(val name: String, val modified: Long)
 
 @Serializable
 private data class Item(val name: String, val lastModifiedDateTime: String? = null)
@@ -31,25 +31,26 @@ private data class ItemPage(
 private data class Me(val displayName: String? = null, val userPrincipalName: String? = null, val mail: String? = null)
 
 /** Zugriff auf den eigenen App-Ordner in OneDrive (OneDrive/Apps/pictresor) über Microsoft Graph. */
-class GraphClient(private val http: OkHttpClient, private val auth: AuthManager) {
+class GraphClient(private val http: OkHttpClient, private val auth: AuthManager) : RemoteStore {
+    override val kind = SyncKind.ONEDRIVE
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Inhalt einer Datei im App-Ordner oder null, wenn es sie nicht gibt. */
-    suspend fun read(path: String): ByteArray? = retrying {
+    override suspend fun read(path: String): ByteArray? = retrying {
         val token = auth.accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url("$APPROOT:/$path:/content").header("Authorization", "Bearer $token").build()
             http.newCall(req).execute().use { resp ->
                 when {
                     resp.code == 404 -> null
-                    !resp.isSuccessful -> throw GraphException(resp.code, "OneDrive-Fehler ${resp.code} beim Laden")
+                    !resp.isSuccessful -> throw RemoteException(resp.code, "OneDrive-Fehler ${resp.code} beim Laden")
                     else -> resp.body?.bytes() ?: throw IOException("Leere Antwort")
                 }
             }
         }
     }
 
-    suspend fun write(path: String, bytes: ByteArray) = retrying {
+    override suspend fun write(path: String, bytes: ByteArray) = retrying {
         val token = auth.accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder()
@@ -58,23 +59,23 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
                 .put(bytes.toRequestBody("application/octet-stream".toMediaType()))
                 .build()
             http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw GraphException(resp.code, "OneDrive-Fehler ${resp.code} beim Speichern")
+                if (!resp.isSuccessful) throw RemoteException(resp.code, "OneDrive-Fehler ${resp.code} beim Speichern")
             }
         }
     }
 
-    suspend fun delete(path: String) = retrying {
+    override suspend fun delete(path: String) = retrying {
         val token = auth.accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url("$APPROOT:/$path").header("Authorization", "Bearer $token").delete().build()
             http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful && resp.code != 404) throw GraphException(resp.code, "OneDrive-Fehler ${resp.code} beim Löschen")
+                if (!resp.isSuccessful && resp.code != 404) throw RemoteException(resp.code, "OneDrive-Fehler ${resp.code} beim Löschen")
             }
         }
     }
 
     /** Dateien in einem Unterordner des App-Ordners (leer, wenn der Ordner fehlt). */
-    suspend fun list(folder: String): List<RemoteFile> {
+    override suspend fun list(folder: String): List<RemoteFile> {
         val result = mutableListOf<RemoteFile>()
         var url: String? = "$APPROOT:/$folder:/children?\$select=name,lastModifiedDateTime&\$top=999"
         while (url != null) {
@@ -105,28 +106,11 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
                 val body = resp.body?.string().orEmpty()
                 when {
                     resp.code == 404 -> null
-                    !resp.isSuccessful -> throw GraphException(resp.code, "OneDrive-Fehler ${resp.code}: ${body.take(200)}")
+                    !resp.isSuccessful -> throw RemoteException(resp.code, "OneDrive-Fehler ${resp.code}: ${body.take(200)}")
                     else -> body
                 }
             }
         }
-    }
-
-    /** Wiederholt bei Netzaussetzern und Drosselung mit wachsender Wartezeit (1, 2, 4 Sekunden). */
-    private suspend fun <T> retrying(block: suspend () -> T): T {
-        var wait = 1000L
-        repeat(3) {
-            try {
-                return block()
-            } catch (e: GraphException) {
-                if (e.code != 429 && e.code < 500) throw e
-            } catch (e: IOException) {
-                // Netzwerkfehler: kurz warten und erneut versuchen
-            }
-            delay(wait)
-            wait *= 2
-        }
-        return block()
     }
 
     companion object {

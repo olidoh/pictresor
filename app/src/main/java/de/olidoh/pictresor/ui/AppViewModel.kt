@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.runtime.getValue
@@ -27,7 +30,10 @@ import de.olidoh.pictresor.data.Index
 import de.olidoh.pictresor.data.Rubrics
 import de.olidoh.pictresor.data.ImageUtil
 import de.olidoh.pictresor.data.PdfImport
-import de.olidoh.pictresor.onedrive.SyncEngine
+import de.olidoh.pictresor.sync.RemoteStore
+import de.olidoh.pictresor.sync.SyncEngine
+import de.olidoh.pictresor.sync.SyncKind
+import de.olidoh.pictresor.sync.WebDavConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -53,6 +59,7 @@ sealed interface Screen {
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val c = app.container
     private val prefs = app.getSharedPreferences("app", Context.MODE_PRIVATE)
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val indexLock = Mutex()
     private val thumbs = LruCache<String, Bitmap>(48)
 
@@ -72,6 +79,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var message by mutableStateOf<String?>(null)
     var accountName by mutableStateOf(prefs.getString("account", null))
+        private set
+
+    /** Gewähltes Sync-Ziel (null = nur auf diesem Gerät). */
+    var syncKind by mutableStateOf(c.targets.kind())
         private set
     var lastSync by mutableStateOf(prefs.getLong("lastSync", 0L))
         private set
@@ -398,7 +409,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun shortcutId(docId: String) = "doc_$docId"
 
-    // ---------------- OneDrive ----------------
+    // ---------------- Synchronisierung ----------------
 
     fun signInIntent(): Intent {
         externalActivity = true
@@ -412,23 +423,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = c.auth.handleSignInResult(data)
             result.exceptionOrNull()?.let { message = "Anmeldung fehlgeschlagen: ${it.message}"; return@launch }
+            c.targets.useOneDrive()
+            syncKind = SyncKind.ONEDRIVE
             val name = c.graph.accountName()
-            accountName = name
-            prefs.edit().putString("account", name).apply()
-            if (!c.vault.exists()) restoreHeader() else if (c.vault.isUnlocked) requestSync()
+            setAccount(name)
+            if (!c.vault.exists()) restoreHeader(c.graph) else if (c.vault.isUnlocked) requestSync()
         }
     }
 
-    /** Neues Gerät: Tresor-Kopf aus OneDrive laden, danach mit dem bisherigen Passwort entsperren. */
-    private suspend fun restoreHeader() {
+    /** Formular für Nextcloud bzw. Synology NAS öffnen (null = geschlossen). */
+    var webDavForm by mutableStateOf<SyncKind?>(null)
+
+    fun savedWebDavConfig(kind: SyncKind): WebDavConfig =
+        c.targets.webDavConfig()?.takeIf { it.kind == kind } ?: WebDavConfig(kind, "", "", WebDavConfig.defaultFolder(kind))
+
+    /** Verbindung zu Nextcloud oder Synology prüfen und als Sync-Ziel übernehmen. */
+    fun connectWebDav(config: WebDavConfig, password: String) {
+        when {
+            config.server.isBlank() -> { message = "Bitte die Server-Adresse eingeben."; return }
+            config.user.isBlank() -> { message = "Bitte den Benutzernamen eingeben."; return }
+            password.isEmpty() -> { message = "Bitte das Passwort eingeben."; return }
+            config.folderSegments().isEmpty() -> { message = "Bitte einen Ordner angeben."; return }
+        }
+        runBusy {
+            val store = try {
+                withContext(Dispatchers.IO) { c.targets.buildWebDav(config, password).also { it.check() } }
+            } catch (e: Exception) {
+                message = "${config.kind.label} nicht erreichbar: ${e.message}"
+                return@runBusy
+            }
+            c.targets.useWebDav(store, password)
+            syncKind = config.kind
+            setAccount(config.account())
+            webDavForm = null
+            if (!c.vault.exists()) restoreHeader(store)
+            else {
+                message = "Mit ${config.kind.label} verbunden."
+                if (c.vault.isUnlocked) requestSync()
+            }
+        }
+    }
+
+    private fun setAccount(name: String?) {
+        accountName = name
+        prefs.edit().putString("account", name).apply()
+    }
+
+    /** Neues Gerät: Tresor-Kopf aus dem Sync-Ziel laden, danach mit dem bisherigen Passwort entsperren. */
+    private suspend fun restoreHeader(store: RemoteStore) {
+        val label = store.kind.label
         val bytes = try {
-            c.graph.read(SyncEngine.HEADER)
+            store.read(SyncEngine.HEADER)
         } catch (e: Exception) {
-            message = "OneDrive nicht erreichbar: ${e.message}"
+            message = "$label nicht erreichbar: ${e.message}"
             return
         }
         if (bytes == null) {
-            message = "In OneDrive wurde kein Tresor gefunden. Bitte neuen Tresor anlegen."
+            message = "In $label wurde kein Tresor gefunden. Bitte neuen Tresor anlegen – er wird dann dorthin synchronisiert."
             return
         }
         withContext(Dispatchers.IO) { c.vault.importHeader(bytes) }
@@ -436,18 +487,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.Lock
     }
 
-    fun signOut() {
-        c.auth.signOut()
-        accountName = null
-        prefs.edit().remove("account").apply()
-        message = "Von OneDrive abgemeldet. Die Daten auf dem Gerät bleiben erhalten."
+    fun disconnect() {
+        val label = syncKind?.label ?: return
+        c.targets.disconnect()
+        syncKind = null
+        setAccount(null)
+        message = "Von $label getrennt. Die Daten auf dem Gerät bleiben erhalten."
+    }
+
+    /** Wartet ein Abgleich darauf, dass wieder Netz da ist? */
+    private var syncWhenOnline = false
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            viewModelScope.launch { if (syncWhenOnline) requestSync() }
+        }
+    }
+
+    init {
+        runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+    }
+
+    private fun isOnline(): Boolean {
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     fun requestSync(manual: Boolean = false) {
-        if (!c.auth.signedIn.value || !c.vault.isUnlocked) {
-            if (manual) message = "Bitte zuerst in den Einstellungen mit OneDrive verbinden."
+        if (!c.vault.isUnlocked) return
+        val store = c.targets.current()
+        if (store == null) {
+            if (manual) message = when (syncKind) {
+                SyncKind.ONEDRIVE -> "OneDrive-Anmeldung abgelaufen. Bitte in den Einstellungen neu verbinden."
+                else -> "Bitte zuerst in den Einstellungen ein Sync-Ziel verbinden."
+            }
             return
         }
+        // Ohne Netz still warten: die Daten liegen vollständig auf dem Gerät, abgeglichen wird, sobald wieder Netz da ist.
+        if (!isOnline()) {
+            syncWhenOnline = true
+            if (manual) message = "Keine Internetverbindung. Abgeglichen wird automatisch, sobald wieder Netz da ist."
+            return
+        }
+        syncWhenOnline = false
         if (syncJob?.isActive == true) {
             syncAgain = true
             return
@@ -457,7 +543,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 do {
                     syncAgain = false
-                    val result = indexLock.withLock { c.sync.run() }
+                    val result = indexLock.withLock { c.sync.run(store) }
                     lastSync = System.currentTimeMillis()
                     prefs.edit().putLong("lastSync", lastSync).apply()
                     if (c.vault.isUnlocked) reloadDocs()
@@ -469,7 +555,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: IllegalStateException) {
                 // Tresor wurde während des Abgleichs gesperrt
             } catch (e: Exception) {
-                message = "Synchronisierung fehlgeschlagen: ${e.message}"
+                if (!manual && !isOnline()) syncWhenOnline = true // Netz während des Abgleichs weggefallen
+                else message = "Synchronisierung fehlgeschlagen: ${e.message}"
             } finally {
                 syncing = false
             }

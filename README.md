@@ -1,7 +1,8 @@
 # PicTresor
 
 Kleine Android-App, die Bilder persönlicher Dokumente (z. B. Kreditkarte Vorder- und Rückseite, Personalausweis,
-Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchronisiert verschlüsselt über OneDrive.
+Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchronisiert verschlüsselt über OneDrive, Nextcloud oder eine
+Synology NAS.
 
 ## Funktionen (Version 0.1)
 
@@ -18,10 +19,19 @@ Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchro
 - **Anzeige auf Knopfdruck**: Kachel antippen, durch die Seiten wischen, Doppeltippen zum Vergrößern; der Bildschirm
   wird dabei auf volle Helligkeit gestellt.
 - **Verknüpfung auf dem Startbildschirm** je Dokument (nach dem Entsperren öffnet sich direkt das Dokument).
-- **OneDrive-Synchronisierung** in den App-Ordner `OneDrive › Apps › pictresor` – nur verschlüsselte Dateien.
+- **Synchronisierung** (Einstellungen › Synchronisierung) – immer nur verschlüsselte Dateien, ein Ziel je Tresor:
+  - **OneDrive** im App-Ordner `OneDrive › Apps › pictresor`,
+  - **Nextcloud** über WebDAV: Server-Adresse, Benutzer, App-Passwort; Ordner `PicTresor` (wird angelegt),
+  - **Synology NAS** über das Paket „WebDAV Server“ (HTTPS, Port 5006); Ordner z. B. `home/PicTresor`. Von unterwegs
+    muss die NAS per HTTPS erreichbar sein (DDNS/Portfreigabe oder VPN), mit gültigem Zertifikat (z. B. Let's Encrypt).
+
   Mehrere Geräte möglich; neueste Änderung je Dokument gewinnt, Löschungen werden übertragen, ein geändertes
   Passwort wird auf die anderen Geräte übernommen.
-- **Neues Gerät**: beim Einrichten „Aus OneDrive wiederherstellen“ wählen und mit dem bisherigen Passwort entsperren.
+- **Offline**: Alle Bilder liegen vollständig (verschlüsselt) auf dem Gerät. Ohne Internet funktioniert alles; abgeglichen
+  wird automatisch, sobald wieder Netz da ist.
+- **Ziel wechseln**: in den Einstellungen trennen und ein anderes Ziel verbinden – beim ersten Abgleich wird der Tresor
+  vollständig dorthin hochgeladen.
+- **Neues Gerät**: beim Einrichten „Wiederherstellen aus …“ mit dem bisherigen Ziel wählen und mit dem bisherigen Passwort entsperren.
 - **Schutz**: keine Screenshots und keine Vorschau in der App-Übersicht, automatische Sperre nach 30 Sekunden im
   Hintergrund, keine Android-Cloud-Sicherung, Bild-Metadaten (z. B. GPS) werden beim Speichern entfernt.
 
@@ -58,7 +68,7 @@ Verteilung über Managed Google Play / Intune: siehe [docs/Veroeffentlichung.md]
 
 ## Aufbau
 
-| Datei (OneDrive › Apps › pictresor und lokal) | Inhalt |
+| Datei (im Sync-Ordner und lokal) | Inhalt |
 |---|---|
 | `vault.json` | Tresor-Kopf: Salt, Runden, mit dem Passwort verschlüsselter Datenschlüssel |
 | `index.enc` | verschlüsseltes Inhaltsverzeichnis (Titel, Reihenfolge der Bilder) |
@@ -67,6 +77,6 @@ Verteilung über Managed Google Play / Intune: siehe [docs/Veroeffentlichung.md]
 ## Technik
 
 Kotlin, Jetpack Compose (Material 3), AndroidX Biometric, Android-Keystore, AppAuth (OAuth 2.0 mit PKCE),
-OkHttp, Microsoft Graph. Lokal bauen: `./gradlew assembleDebug` (Android SDK nötig).
+OkHttp, Microsoft Graph, WebDAV. Lokal bauen: `./gradlew assembleDebug` (Android SDK nötig).
 
 Lizenz: Apache 2.0

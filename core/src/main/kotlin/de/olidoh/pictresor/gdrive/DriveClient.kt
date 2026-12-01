@@ -34,9 +34,15 @@ private data class About(val user: DriveUser? = null)
 
 /**
  * Sync-Ziel im versteckten App-Ordner von Google Drive (appDataFolder).
+ * Anmeldung: Android über die Google-Play-Dienste, Windows über den Browser.
  * Dort gibt es keine echten Unterordner: Dateien heißen einfach "vault.json", "index.enc" oder "img/<id>.enc".
  */
-class DriveClient(private val http: OkHttpClient, private val auth: GoogleAuth) : RemoteStore {
+class DriveClient(
+    private val http: OkHttpClient,
+    private val accessToken: suspend () -> String,
+    /** Verwirft ein abgelaufenes Token, damit [accessToken] ein frisches liefert. */
+    private val invalidate: suspend (String) -> Unit,
+) : RemoteStore {
     override val kind = SyncKind.GOOGLE_DRIVE
     private val json = Json { ignoreUnknownKeys = true }
     private val octet = "application/octet-stream".toMediaType()
@@ -139,13 +145,13 @@ class DriveClient(private val http: OkHttpClient, private val auth: GoogleAuth) 
 
     /** Führt [block] mit einem Token aus; bei abgelaufenem Token (401) einmal mit frischem Token wiederholen. */
     private suspend fun <T> authed(block: (String) -> T): T {
-        val token = auth.accessToken()
+        val token = accessToken()
         return try {
             withContext(Dispatchers.IO) { block(token) }
         } catch (e: RemoteException) {
             if (e.code != 401) throw e
-            auth.invalidate(token)
-            val fresh = auth.accessToken()
+            invalidate(token)
+            val fresh = accessToken()
             withContext(Dispatchers.IO) { block(fresh) }
         }
     }

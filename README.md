@@ -72,6 +72,33 @@ Google erkennt die App über Paketname und Signatur, eine Client-ID wird nicht e
 Fehlt der Client oder passt der SHA-1 nicht, meldet die App beim Verbinden „Google Drive ist für diese App noch nicht
 freigeschaltet“.
 
+## Windows-App
+
+`desktop/` enthält PicTresor für Windows (Compose for Desktop). Tresor-Format, Verschlüsselung und Abgleich kommen aus
+`core/` und sind dieselben wie in der Android-App; mit demselben Sync-Ziel und Passwort sieht man auf beiden dieselben
+Dokumente.
+
+- Dokumente ansehen (Pfeiltasten blättern), anlegen und bearbeiten: Bilder (JPG, PNG, …) oder PDF auswählen.
+- Entsperren mit dem App-Passwort; automatische Sperre nach 5 Minuten ohne Eingabe. Das Fenster ist von
+  Bildschirmfotos und Bildschirmfreigaben ausgeschlossen.
+- Daten liegen verschlüsselt unter `%APPDATA%\PicTresor`. Server-Passwort bzw. Anmelde-Token sind zusätzlich mit der
+  Windows-Datenschutz-API (DPAPI) an das Windows-Konto gebunden.
+- Ohne Internet funktioniert alles; abgeglichen wird alle 5 Minuten bzw. nach jeder Änderung.
+
+Jeder Push auf `main` baut über GitHub Actions (`desktop.yml`) einen Installer `PicTresor-1.0.N.msi` und veröffentlicht
+ihn als Release `desktop-N` (nicht als „latest“, das bleibt der Android-Build). Verteilung per Intune als
+Windows-App (Win32/MSI) möglich. Lokal: `./gradlew -Ppictresor.android=false :desktop:run` bzw. `:desktop:packageMsi`.
+
+Einmalig für die Anmeldung am PC:
+
+- **OneDrive**: In der Entra-App-Registrierung `pictresor` unter **Authentifizierung › Plattform hinzufügen ›
+  Mobilgerät- und Desktopanwendungen** die Umleitungs-URI `http://localhost` eintragen.
+- **Google Drive**: In der Google Cloud Console zusätzlich einen OAuth-Client vom Typ **Desktop-App** anlegen und
+  Client-ID und -Geheimnis als GitHub-Variable `GOOGLE_DESKTOP_CLIENT_ID` bzw. Secret `GOOGLE_DESKTOP_CLIENT_SECRET`
+  hinterlegen. (Bei Desktop-Apps ist das „Geheimnis“ laut Google nicht vertraulich.) Ohne diese Werte ist Google Drive
+  in der Windows-App ausgegraut.
+- **Nextcloud / Synology**: nichts weiter, nur Adresse, Benutzer und Passwort in der App.
+
 ## APK bekommen
 
 Jeder Push auf `main` baut über GitHub Actions eine signierte APK und veröffentlicht sie unter **Releases**
@@ -84,6 +111,9 @@ Jeder Push auf `main` baut über GitHub Actions eine signierte APK und veröffen
 Verteilung über Managed Google Play / Intune: siehe [docs/Veroeffentlichung.md](docs/Veroeffentlichung.md).
 
 ## Aufbau
+
+Module: `core` (gemeinsamer Kern, reines Kotlin/JVM), `app` (Android), `desktop` (Windows).
+
 
 | Datei (im Sync-Ordner und lokal) | Inhalt |
 |---|---|

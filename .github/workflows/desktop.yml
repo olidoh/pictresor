@@ -1,0 +1,56 @@
+name: Windows-App bauen
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Kern testen
+        shell: bash
+        run: ./gradlew -Ppictresor.android=false :core:test --stacktrace
+
+      - name: MSI bauen
+        shell: bash
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          ./gradlew -Ppictresor.android=false :desktop:packageMsi --stacktrace
+          mkdir -p out
+          cp desktop/build/compose/binaries/main/msi/*.msi "out/PicTresor-1.0.${{ github.run_number }}.msi"
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          retention-days: 7
+          name: pictresor-windows-${{ github.run_number }}
+          path: out/*.msi
+
+      - name: Als Release veröffentlichen
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-${{ github.run_number }}
+          name: PicTresor für Windows 1.0.${{ github.run_number }}
+          files: out/*.msi
+          # Nicht "latest": der Android-Release-Workflow holt sich das neueste Release
+          make_latest: false

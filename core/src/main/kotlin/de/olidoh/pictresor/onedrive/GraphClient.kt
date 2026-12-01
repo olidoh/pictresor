@@ -1,6 +1,5 @@
 package de.olidoh.pictresor.onedrive
 
-import de.olidoh.pictresor.auth.AuthManager
 import de.olidoh.pictresor.sync.RemoteException
 import de.olidoh.pictresor.sync.RemoteFile
 import de.olidoh.pictresor.sync.RemoteStore
@@ -31,13 +30,16 @@ private data class ItemPage(
 private data class Me(val displayName: String? = null, val userPrincipalName: String? = null, val mail: String? = null)
 
 /** Zugriff auf den eigenen App-Ordner in OneDrive (OneDrive/Apps/pictresor) über Microsoft Graph. */
-class GraphClient(private val http: OkHttpClient, private val auth: AuthManager) : RemoteStore {
+/**
+ * [accessToken] liefert ein gültiges Microsoft-Token (Android: AppAuth, Windows: eigene Anmeldung über den Browser).
+ */
+class GraphClient(private val http: OkHttpClient, private val accessToken: suspend () -> String) : RemoteStore {
     override val kind = SyncKind.ONEDRIVE
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Inhalt einer Datei im App-Ordner oder null, wenn es sie nicht gibt. */
     override suspend fun read(path: String): ByteArray? = retrying {
-        val token = auth.accessToken()
+        val token = accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url("$APPROOT:/$path:/content").header("Authorization", "Bearer $token").build()
             http.newCall(req).execute().use { resp ->
@@ -51,7 +53,7 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
     }
 
     override suspend fun write(path: String, bytes: ByteArray) = retrying {
-        val token = auth.accessToken()
+        val token = accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder()
                 .url("$APPROOT:/$path:/content")
@@ -65,7 +67,7 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
     }
 
     override suspend fun delete(path: String) = retrying {
-        val token = auth.accessToken()
+        val token = accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url("$APPROOT:/$path").header("Authorization", "Bearer $token").delete().build()
             http.newCall(req).execute().use { resp ->
@@ -99,7 +101,7 @@ class GraphClient(private val http: OkHttpClient, private val auth: AuthManager)
     }.getOrNull()
 
     private suspend fun getOrNull(url: String): String? = retrying {
-        val token = auth.accessToken()
+        val token = accessToken()
         withContext(Dispatchers.IO) {
             val req = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
             http.newCall(req).execute().use { resp ->

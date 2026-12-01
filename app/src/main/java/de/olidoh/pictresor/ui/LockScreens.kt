@@ -130,7 +130,7 @@ fun LockScreen(vm: AppViewModel, activity: FragmentActivity) {
                 FilledTonalButton(onClick = { vm.unlockWithBio(activity) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Fingerprint, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Mit Fingerabdruck entsperren")
+                    Text(if (vm.bioWeakAllowed() && vm.bioWeakOnly()) "Mit Gesicht entsperren" else "Mit Fingerabdruck entsperren")
                 }
             }
             if (vm.busy) CircularProgressIndicator()

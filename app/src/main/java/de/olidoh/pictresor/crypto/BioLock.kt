@@ -33,9 +33,31 @@ class BioInvalidatedException :
 class BioLock(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("bio", Context.MODE_PRIVATE)
+    private val options = context.getSharedPreferences("bio_options", Context.MODE_PRIVATE)
 
-    fun available(): Boolean =
+    private fun strongAvailable(): Boolean =
         BiometricManager.from(appContext).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+    /** Gerät hat nur "schwache" Biometrie (z. B. Gesichtserkennung beim Samsung Galaxy Tab). */
+    fun weakOnly(): Boolean =
+        !strongAvailable() &&
+            BiometricManager.from(appContext).canAuthenticate(BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+
+    /**
+     * Bewusst eingeschaltete, weniger sichere Variante: Gesichtserkennung (Klasse 2) gibt den Tresor frei.
+     * Der Keystore-Schlüssel ist dann nicht an die Biometrie gebunden, die Prüfung erfolgt nur durch die App.
+     */
+    fun weakAllowed(): Boolean = options.getBoolean(KEY_ALLOW_WEAK, false)
+
+    fun setWeakAllowed(allowed: Boolean) {
+        options.edit().putBoolean(KEY_ALLOW_WEAK, allowed).apply()
+        if (!allowed && prefs.getBoolean(KEY_WEAK, false)) disable()
+    }
+
+    private fun weakEnrolled(): Boolean =
+        BiometricManager.from(appContext).canAuthenticate(BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+
+    fun available(): Boolean = strongAvailable() || (weakAllowed() && weakOnly())
 
     /**
      * Erklärt, warum das Entsperren per Biometrie nicht angeboten wird (null = verfügbar).
@@ -49,8 +71,9 @@ class BioLock(context: Context) {
         if (strong == BiometricManager.BIOMETRIC_SUCCESS) return null
         val weak = manager.canAuthenticate(BIOMETRIC_WEAK)
         return when {
+            weak == BiometricManager.BIOMETRIC_SUCCESS && weakAllowed() -> null
             weak == BiometricManager.BIOMETRIC_SUCCESS ->
-                "Auf diesem Gerät ist nur eine Gesichtserkennung eingerichtet. Android stuft sie als nicht sicher genug für den Tresorschlüssel ein. Bitte in den Android-Einstellungen unter Sicherheit einen Fingerabdruck registrieren."
+                "Auf diesem Gerät ist nur eine Gesichtserkennung eingerichtet. Android stuft sie als weniger sicher ein. Du kannst sie unten bewusst erlauben oder einen Fingerabdruck registrieren."
             strong == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
                 "Auf diesem Gerät ist noch kein Fingerabdruck registriert. Bitte in den Android-Einstellungen unter Sicherheit einen Fingerabdruck einrichten."
             strong == BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED ->
@@ -62,10 +85,26 @@ class BioLock(context: Context) {
         }
     }
 
-    fun enabled(): Boolean = prefs.contains(KEY_DATA) && available()
+    fun enabled(): Boolean {
+        if (!prefs.contains(KEY_DATA)) return false
+        return if (prefs.getBoolean(KEY_WEAK, false)) weakAllowed() && weakEnrolled() else strongAvailable()
+    }
 
     suspend fun enable(activity: FragmentActivity, dataKey: ByteArray) {
-        deleteKey()
+        disable()
+        if (!strongAvailable()) {
+            if (!(weakAllowed() && weakOnly())) throw IllegalStateException(unavailableReason() ?: "Biometrie nicht verfügbar")
+            authenticateWeak(activity, "Gesichtserkennung einrichten")
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, createKey(weak = true))
+            val enc = cipher.doFinal(dataKey)
+            prefs.edit()
+                .putBoolean(KEY_WEAK, true)
+                .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .putString(KEY_DATA, Base64.encodeToString(enc, Base64.NO_WRAP))
+                .apply()
+            return
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, createKey())
         val authed = authenticate(activity, cipher, "Fingerabdruck einrichten")
@@ -82,6 +121,11 @@ class BioLock(context: Context) {
         val data = Base64.decode(prefs.getString(KEY_DATA, null) ?: throw BioInvalidatedException(), Base64.NO_WRAP)
         val key = existingKey() ?: run { disable(); throw BioInvalidatedException() }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        if (prefs.getBoolean(KEY_WEAK, false)) {
+            authenticateWeak(activity, "PicTresor entsperren")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            return cipher.doFinal(data)
+        }
         try {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
         } catch (e: KeyPermanentlyInvalidatedException) {
@@ -122,6 +166,31 @@ class BioLock(context: Context) {
             cont.invokeOnCancellation { prompt.cancelAuthentication() }
         }
 
+    /** Prüfung per schwacher Biometrie ohne Schlüsselbindung (nur für die bewusst erlaubte Gesichtserkennung). */
+    private suspend fun authenticateWeak(activity: FragmentActivity, title: String) =
+        suspendCancellableCoroutine<Unit> { cont ->
+            val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(activity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (cont.isActive) cont.resumeWithException(BioCancelledException(errString.toString()))
+                    }
+                },
+            )
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setNegativeButtonText("Passwort verwenden")
+                .setAllowedAuthenticators(BIOMETRIC_WEAK)
+                .build()
+            prompt.authenticate(info)
+            cont.invokeOnCancellation { prompt.cancelAuthentication() }
+        }
+
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     private fun existingKey(): SecretKey? = keyStore().getKey(ALIAS, null) as SecretKey?
@@ -130,11 +199,18 @@ class BioLock(context: Context) {
         runCatching { keyStore().deleteEntry(ALIAS) }
     }
 
-    private fun createKey(): SecretKey {
+    private fun createKey(weak: Boolean = false): SecretKey {
         val builder = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
+        if (weak) {
+            // Schwache Biometrie kann Keystore-Schlüssel nicht freigeben: Schlüssel bleibt im Keystore, aber ohne Bindung.
+            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+                .apply { init(builder.build()) }
+                .generateKey()
+        }
+        builder
             .setUserAuthenticationRequired(true)
             .setInvalidatedByBiometricEnrollment(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -149,5 +225,7 @@ class BioLock(context: Context) {
         private const val ALIAS = "pictresor_bio"
         private const val KEY_IV = "iv"
         private const val KEY_DATA = "data"
+        private const val KEY_WEAK = "weak"
+        private const val KEY_ALLOW_WEAK = "allow_weak"
     }
 }

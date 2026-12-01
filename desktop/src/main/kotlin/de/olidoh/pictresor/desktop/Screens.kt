@@ -397,6 +397,15 @@ fun EditScreen(state: AppState, docId: String?) {
                         PageImage(state, id, Modifier.fillMaxWidth().aspectRatio(1.586f), crop = false)
                         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}", Modifier.padding(start = 8.dp).weight(1f))
+                            IconButton(onClick = {
+                                state.rotatePage(id) { newId ->
+                                    pages = pages.map { if (it == id) newId else it }
+                                    if (added.remove(id)) state.discardPages(listOf(id))
+                                    added += newId
+                                }
+                            }, enabled = !state.busy) {
+                                Icon(Icons.Filled.RotateRight, contentDescription = "Drehen")
+                            }
                             IconButton(onClick = { pages = pages.toMutableList().apply { add(i - 1, removeAt(i)) } }, enabled = i > 0) {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Nach vorne")
                             }

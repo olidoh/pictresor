@@ -228,7 +228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Liest ein Bild oder eine PDF-Datei (Kamera, Galerie oder Dateiauswahl) ein, verschlüsselt jede Seite
      * als Bild und löscht die unverschlüsselte Kamera-Datei.
      */
-    fun importFile(uri: Uri, onAdded: (List<String>) -> Unit) {
+    fun importFile(uri: Uri, deviceOrientation: Int? = null, onAdded: (List<String>) -> Unit) {
         runBusy {
             val ctx = getApplication<Application>()
             val ids = withContext(Dispatchers.IO) {
@@ -241,7 +241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                             ?: throw java.io.IOException("Datei konnte nicht geöffnet werden")
-                        listOf(c.vault.addPage(ImageUtil.normalize(raw)))
+                        listOf(c.vault.addPage(ImageUtil.normalize(raw, deviceOrientation = deviceOrientation)))
                     }
                 } finally {
                     File(ctx.cacheDir, "capture").listFiles()?.forEach { it.delete() }
@@ -249,6 +249,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (ids.size > 1) message = "${ids.size} Seiten aus der PDF übernommen."
             onAdded(ids)
+        }
+    }
+
+    /** Haltung des Handys beim Start der Kamera (0, 90, 180, 270) oder null, wenn unbekannt. */
+    var captureOrientation: Int? = null
+
+    /**
+     * Speichert eine um 90° im Uhrzeigersinn gedrehte Kopie der Seite und liefert deren neue ID.
+     * Die alte Seite bleibt bis zum Speichern des Dokuments erhalten (Abbrechen stellt sie wieder her).
+     */
+    fun rotatePage(pageId: String, onRotated: (String) -> Unit) {
+        runBusy {
+            val newId = withContext(Dispatchers.IO) {
+                val bytes = c.vault.readPage(pageId) ?: throw java.io.IOException("Bild ist auf diesem Gerät noch nicht vorhanden")
+                c.vault.addPage(ImageUtil.rotate(bytes, 90))
+            }
+            onRotated(newId)
         }
     }
 

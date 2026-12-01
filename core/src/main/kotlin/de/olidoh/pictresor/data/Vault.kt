@@ -1,13 +1,12 @@
 package de.olidoh.pictresor.data
 
-import android.content.Context
-import android.util.Base64
 import de.olidoh.pictresor.crypto.Crypto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.util.Base64
 import java.util.UUID
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
@@ -82,18 +81,21 @@ data class Header(
 }
 
 private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-private fun b64e(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
-private fun b64d(s: String) = Base64.decode(s, Base64.NO_WRAP)
+private fun b64e(b: ByteArray) = Base64.getEncoder().encodeToString(b)
+private fun b64d(s: String) = Base64.getMimeDecoder().decode(s)
 
 /**
- * Lokaler, verschlüsselter Speicher im privaten App-Verzeichnis:
+ * Lokaler, verschlüsselter Speicher im privaten App-Verzeichnis [dir] (Android: filesDir/vault, Windows: %APPDATA%\\PicTresor\\vault):
  *   vault/vault.json        Kopf mit verschlüsseltem Datenschlüssel
  *   vault/index.enc         verschlüsseltes Inhaltsverzeichnis (Titel, Seiten)
  *   vault/img/<id>.enc      verschlüsselte Bilder (JPEG)
- * Dieselbe Struktur liegt nach dem Synchronisieren in OneDrive unter Apps/pictresor.
+ * Dieselbe Struktur liegt nach dem Synchronisieren im Sync-Ziel (z. B. OneDrive › Apps › pictresor).
  */
-class Vault(context: Context) {
-    private val dir = File(context.filesDir, "vault").apply { mkdirs() }
+class Vault(private val dir: File) {
+    init {
+        dir.mkdirs()
+    }
+
     private val imgDir = File(dir, "img").apply { mkdirs() }
     private val headerFile = File(dir, "vault.json")
     private val indexFile = File(dir, "index.enc")

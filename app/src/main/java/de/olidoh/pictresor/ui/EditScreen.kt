@@ -241,7 +241,7 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Dokument löschen?") },
-            text = { Text("„${original?.title ?: ""}“ wird auf diesem Gerät und in OneDrive gelöscht.") },
+            text = { Text("„${original?.title ?: ""}“ wird auf diesem Gerät und im Sync-Ziel gelöscht.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

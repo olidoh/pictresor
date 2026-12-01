@@ -39,13 +39,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.olidoh.pictresor.data.Categories
 import de.olidoh.pictresor.data.Doc
+import de.olidoh.pictresor.sync.SyncKind
 
 @Composable
 fun HomeScreen(vm: AppViewModel) {
-    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val connected = vm.syncConnected()
     BackHandler(enabled = vm.searchOpen) { vm.closeSearch() }
     Scaffold(
         topBar = {
@@ -59,9 +59,9 @@ fun HomeScreen(vm: AppViewModel) {
                         if (vm.listView) Icon(Icons.Filled.GridView, contentDescription = "Kachelansicht")
                         else Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Listenansicht")
                     }
-                    if (signedIn) {
+                    if (connected) {
                         IconButton(onClick = { vm.requestSync(manual = true) }, enabled = !vm.syncing) {
-                            Icon(Icons.Filled.Sync, contentDescription = "Mit OneDrive synchronisieren")
+                            Icon(Icons.Filled.Sync, contentDescription = "Synchronisieren")
                         }
                     }
                     IconButton(onClick = { vm.lock() }) { Icon(Icons.Filled.Lock, contentDescription = "Sperren") }
@@ -81,13 +81,14 @@ fun HomeScreen(vm: AppViewModel) {
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (vm.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (!signedIn && vm.hasClientId()) {
+            if (!connected) {
                 Card(
                     Modifier.fillMaxWidth().padding(12.dp).clickable { vm.screen = Screen.Settings },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                 ) {
                     Text(
-                        "Noch nicht mit OneDrive verbunden – die Bilder liegen nur auf diesem Gerät. Tippen zum Verbinden.",
+                        if (vm.syncKind == SyncKind.ONEDRIVE) "OneDrive-Anmeldung abgelaufen – tippen zum Neu-Anmelden."
+                        else "Noch nicht synchronisiert – die Bilder liegen nur auf diesem Gerät. Tippen, um OneDrive, Nextcloud oder Synology zu verbinden.",
                         Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -280,7 +281,7 @@ private fun DocTile(vm: AppViewModel, doc: Doc, onLongClick: () -> Unit, onClick
     }
 }
 
-/** Entschlüsselt und zeigt eine Seite; zeigt einen Hinweis, wenn sie noch nicht vom OneDrive geladen ist. */
+/** Entschlüsselt und zeigt eine Seite; zeigt einen Hinweis, wenn sie noch nicht aus dem Sync-Ziel geladen ist. */
 @Composable
 fun PageImage(
     vm: AppViewModel,

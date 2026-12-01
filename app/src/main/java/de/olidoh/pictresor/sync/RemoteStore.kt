@@ -11,6 +11,7 @@ data class RemoteFile(val name: String, val modified: Long)
 /** Wo der verschlüsselte Tresor gespiegelt wird. */
 enum class SyncKind(val label: String) {
     ONEDRIVE("OneDrive"),
+    GOOGLE_DRIVE("Google Drive"),
     NEXTCLOUD("Nextcloud"),
     SYNOLOGY("Synology NAS"),
 }

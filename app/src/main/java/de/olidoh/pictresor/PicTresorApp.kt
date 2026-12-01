@@ -5,6 +5,8 @@ import android.content.Context
 import de.olidoh.pictresor.auth.AuthManager
 import de.olidoh.pictresor.crypto.BioLock
 import de.olidoh.pictresor.data.Vault
+import de.olidoh.pictresor.gdrive.DriveClient
+import de.olidoh.pictresor.gdrive.GoogleAuth
 import de.olidoh.pictresor.onedrive.GraphClient
 import de.olidoh.pictresor.sync.SyncEngine
 import de.olidoh.pictresor.sync.SyncTargets
@@ -31,7 +33,9 @@ class Container(context: Context) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
     val graph = GraphClient(http, auth)
-    val targets = SyncTargets(context, http, auth, graph)
+    val google = GoogleAuth(context)
+    val drive = DriveClient(http, google)
+    val targets = SyncTargets(context, auth, graph, drive, http)
     val sync = SyncEngine(vault)
 }
 

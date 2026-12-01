@@ -2,6 +2,7 @@ package de.olidoh.pictresor.sync
 
 import android.content.Context
 import de.olidoh.pictresor.auth.AuthManager
+import de.olidoh.pictresor.gdrive.DriveClient
 import de.olidoh.pictresor.onedrive.GraphClient
 import okhttp3.OkHttpClient
 
@@ -11,9 +12,10 @@ import okhttp3.OkHttpClient
  */
 class SyncTargets(
     context: Context,
-    private val http: OkHttpClient,
     private val auth: AuthManager,
     private val graph: GraphClient,
+    private val drive: DriveClient,
+    private val http: OkHttpClient,
 ) {
     private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
     private val secrets = SecretStore(context)
@@ -31,13 +33,14 @@ class SyncTargets(
     @Synchronized
     fun current(): RemoteStore? = when (kind()) {
         SyncKind.ONEDRIVE -> graph.takeIf { auth.signedIn.value }
+        SyncKind.GOOGLE_DRIVE -> drive
         SyncKind.NEXTCLOUD, SyncKind.SYNOLOGY -> webDav ?: loadWebDav()?.also { webDav = it }
         null -> null
     }
 
     /** Gespeicherte WebDAV-Angaben (zum Vorausfüllen des Formulars). */
     fun webDavConfig(): WebDavConfig? {
-        val kind = kind()?.takeIf { it != SyncKind.ONEDRIVE } ?: return null
+        val kind = kind()?.takeIf { it == SyncKind.NEXTCLOUD || it == SyncKind.SYNOLOGY } ?: return null
         val server = prefs.getString(KEY_SERVER, null) ?: return null
         return WebDavConfig(kind, server, prefs.getString(KEY_USER, "").orEmpty(), prefs.getString(KEY_FOLDER, "").orEmpty())
     }
@@ -57,6 +60,14 @@ class SyncTargets(
             .putString(KEY_FOLDER, c.folder.trim())
             .apply()
         webDav = store
+    }
+
+    /** Nach erfolgreicher Google-Freigabe: Google Drive verwenden. */
+    @Synchronized
+    fun useGoogleDrive() {
+        if (kind() == SyncKind.ONEDRIVE) auth.signOut()
+        clearWebDav()
+        prefs.edit().putString(KEY_KIND, SyncKind.GOOGLE_DRIVE.name).apply()
     }
 
     /** Nach erfolgreicher Microsoft-Anmeldung: OneDrive verwenden. */

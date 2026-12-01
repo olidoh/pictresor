@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
@@ -21,6 +22,10 @@ class MainActivity : FragmentActivity() {
         vm.onSignInResult(result.data)
     }
 
+    private val googleConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        vm.onGoogleResult(result.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keine Screenshots, keine Vorschau in der App-Übersicht
@@ -29,7 +34,7 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
         setContent {
             PicTresorTheme {
-                PicTresorRoot(vm, this) { startSignIn() }
+                PicTresorRoot(vm, this, onSignIn = { startSignIn() }, onGoogle = { startGoogle() })
             }
         }
     }
@@ -49,6 +54,10 @@ class MainActivity : FragmentActivity() {
             return
         }
         signIn.launch(vm.signInIntent())
+    }
+
+    private fun startGoogle() {
+        vm.connectGoogle { intent -> googleConsent.launch(IntentSenderRequest.Builder(intent).build()) }
     }
 
     override fun onStop() {

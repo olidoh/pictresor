@@ -18,12 +18,16 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import android.view.OrientationEventListener
+import de.olidoh.pictresor.data.ImageUtil
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -70,7 +74,27 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
 
     val captureUri = remember { vm.newCaptureUri() }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) vm.importFile(captureUri) { ids -> pages += ids; added += ids }
+        if (ok) vm.importFile(captureUri, vm.captureOrientation) { ids -> pages += ids; added += ids }
+    }
+    // Merkt sich, wie das Handy gehalten wird, damit Fotos ohne EXIF-Ausrichtung richtig gedreht werden.
+    val context = LocalContext.current
+    var deviceOrientation by remember { mutableStateOf<Int?>(null) }
+    DisposableEffect(context) {
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(degrees: Int) {
+                ImageUtil.snapOrientation(degrees)?.let { deviceOrientation = it }
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
+    fun rotate(index: Int, id: String) {
+        vm.rotatePage(id) { newId ->
+            val i = pages.indexOf(id)
+            if (i >= 0) pages[i] = newId else pages.add(index.coerceAtMost(pages.size), newId)
+            if (added.remove(id)) vm.discardPages(listOf(id))
+            added += newId
+        }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.importFile(uri) { ids -> pages += ids; added += ids }
@@ -155,7 +179,11 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { vm.externalActivity = true; camera.launch(captureUri) },
+                        onClick = {
+                            vm.externalActivity = true
+                            vm.captureOrientation = deviceOrientation
+                            camera.launch(captureUri)
+                        },
                         enabled = !vm.busy,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -208,6 +236,9 @@ fun EditScreen(vm: AppViewModel, docId: String?) {
                             modifier = Modifier.size(width = 120.dp, height = 76.dp).clip(MaterialTheme.shapes.small),
                         )
                         Text(pageLabel(index, pages.size), Modifier.weight(1f).padding(horizontal = 12.dp))
+                        IconButton(onClick = { rotate(index, id) }, enabled = !vm.busy) {
+                            Icon(Icons.Filled.RotateRight, contentDescription = "Drehen")
+                        }
                         if (index > 0) {
                             IconButton(onClick = { pages.add(index - 1, pages.removeAt(index)) }) {
                                 Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Nach oben")

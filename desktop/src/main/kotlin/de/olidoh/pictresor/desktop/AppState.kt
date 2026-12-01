@@ -358,6 +358,17 @@ class AppState {
         }
     }
 
+    /** Speichert eine um 90° im Uhrzeigersinn gedrehte Kopie der Seite und liefert deren neue ID. */
+    fun rotatePage(pageId: String, onRotated: (String) -> Unit) {
+        runBusy {
+            val newId = withContext(Dispatchers.IO) {
+                val bytes = vault.readPage(pageId) ?: throw java.io.IOException("Bild ist auf diesem Gerät noch nicht vorhanden")
+                vault.addPage(Images.rotate(bytes, 90))
+            }
+            onRotated(newId)
+        }
+    }
+
     fun discardPages(ids: Collection<String>) {
         scope.launch(Dispatchers.IO) { ids.forEach { vault.deletePage(it) } }
     }

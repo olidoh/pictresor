@@ -123,6 +123,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val signedIn get() = c.auth.signedIn
     fun hasClientId() = c.auth.hasClientId()
     fun bioAvailable() = c.bio.available()
+    fun bioUnavailableReason() = c.bio.unavailableReason()
+    fun bioWeakOnly() = c.bio.weakOnly()
+    fun bioWeakAllowed() = c.bio.weakAllowed()
+    fun setBioWeakAllowed(allowed: Boolean) {
+        c.bio.setWeakAllowed(allowed)
+        message = if (allowed) "Gesichtserkennung erlaubt. Jetzt kannst du das biometrische Entsperren einschalten."
+        else "Gesichtserkennung nicht mehr erlaubt."
+    }
     fun bioEnabled() = c.bio.enabled()
     val isUnlocked get() = c.vault.isUnlocked
 
@@ -568,19 +576,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setBio(activity: FragmentActivity, on: Boolean) {
         if (!on) {
             c.bio.disable()
-            message = "Fingerabdruck-Entsperren ausgeschaltet."
+            message = "Biometrisches Entsperren ausgeschaltet."
             return
         }
         viewModelScope.launch {
             val key = c.vault.dataKeyBytes()
             try {
                 c.bio.enable(activity, key)
-                message = "Fingerabdruck-Entsperren eingeschaltet."
+                message = "Biometrisches Entsperren eingeschaltet."
             } catch (e: BioCancelledException) {
                 c.bio.disable()
             } catch (e: Exception) {
                 c.bio.disable()
-                message = "Fingerabdruck konnte nicht eingerichtet werden: ${e.message}"
+                message = "Biometrisches Entsperren konnte nicht eingerichtet werden: ${e.message}"
             } finally {
                 key.fill(0)
             }

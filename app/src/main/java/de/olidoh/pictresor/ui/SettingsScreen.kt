@@ -22,7 +22,29 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
     val connected = vm.syncConnected()
     var bioOn by remember { mutableStateOf(vm.bioEnabled()) }
     // Nach dem Fingerabdruck-Dialog den tatsächlichen Stand übernehmen
-    LaunchedEffect(vm.message) { bioOn = vm.bioEnabled() }
+    var weakAllowed by remember { mutableStateOf(vm.bioWeakAllowed()) }
+    var confirmWeak by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.message) { bioOn = vm.bioEnabled(); weakAllowed = vm.bioWeakAllowed() }
+
+    if (confirmWeak) {
+        AlertDialog(
+            onDismissRequest = { confirmWeak = false },
+            title = { Text("Gesichtserkennung erlauben?") },
+            text = {
+                Text(
+                    "Die Gesichtserkennung dieses Geräts gilt bei Android als weniger sicher. " +
+                        "Sie kann unter Umständen mit einem Foto oder einer ähnlich aussehenden Person überlistet werden.\n\n" +
+                        "Außerdem ist der Tresorschlüssel dann nicht mehr fest an die Biometrie gebunden: " +
+                        "Wer Vollzugriff auf das entsperrte Gerät hat (z. B. per Root), könnte den Tresor ohne Passwort öffnen.\n\n" +
+                        "Nur einschalten, wenn dir der Komfort wichtiger ist als dieser Schutz."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmWeak = false; vm.setBioWeakAllowed(true) }) { Text("Trotzdem erlauben") }
+            },
+            dismissButton = { TextButton(onClick = { confirmWeak = false }) { Text("Abbrechen") } },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -88,10 +110,11 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
             Section("Entsperren") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Mit Fingerabdruck oder Gesicht")
-                        if (!vm.bioAvailable()) {
+                        Text(if (weakAllowed && vm.bioWeakOnly()) "Mit Gesicht" else "Mit Fingerabdruck")
+                        val bioReason = vm.bioUnavailableReason()
+                        if (bioReason != null) {
                             Text(
-                                "Auf diesem Gerät ist keine sichere Biometrie eingerichtet.",
+                                bioReason,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -102,6 +125,25 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
                         enabled = vm.bioAvailable(),
                         onCheckedChange = { on -> bioOn = on; vm.setBio(activity, on) },
                     )
+                }
+                if (vm.bioWeakOnly() || weakAllowed) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Gesichtserkennung erlauben")
+                            Text(
+                                "Weniger sicher als ein Fingerabdruck. Nur für Geräte ohne Fingerabdrucksensor gedacht.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Switch(
+                            checked = weakAllowed,
+                            onCheckedChange = { on ->
+                                if (on) confirmWeak = true
+                                else { weakAllowed = false; vm.setBioWeakAllowed(false) }
+                            },
+                        )
+                    }
                 }
                 Text(
                     "Die App sperrt sich automatisch, wenn sie länger als 30 Sekunden im Hintergrund ist.",

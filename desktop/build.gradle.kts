@@ -39,8 +39,6 @@ val generateConfig by tasks.registering {
     val values = mapOf(
         "version" to "1.0.$versionCode",
         "msClientId" to (prop("MS_CLIENT_ID")?.takeIf { it.isNotBlank() } ?: "9ec5ea3c-570d-4f4b-81ab-c58cc8db1d56"),
-        "googleClientId" to (prop("GOOGLE_DESKTOP_CLIENT_ID") ?: ""),
-        "googleClientSecret" to (prop("GOOGLE_DESKTOP_CLIENT_SECRET") ?: ""),
     )
     inputs.property("values", values)
     outputs.dir(out)

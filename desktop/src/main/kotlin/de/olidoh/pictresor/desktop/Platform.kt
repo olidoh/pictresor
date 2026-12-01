@@ -17,8 +17,6 @@ object Config {
     }
     val version: String = props.getProperty("version", "dev")
     val msClientId: String = props.getProperty("msClientId", "")
-    val googleClientId: String = props.getProperty("googleClientId", "")
-    val googleClientSecret: String = props.getProperty("googleClientSecret", "")
 
     val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 

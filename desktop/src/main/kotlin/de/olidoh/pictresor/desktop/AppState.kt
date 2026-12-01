@@ -8,7 +8,6 @@ import de.olidoh.pictresor.data.Categories
 import de.olidoh.pictresor.data.Doc
 import de.olidoh.pictresor.data.Rubrics
 import de.olidoh.pictresor.data.Vault
-import de.olidoh.pictresor.gdrive.DriveClient
 import de.olidoh.pictresor.onedrive.GraphClient
 import de.olidoh.pictresor.sync.OtherVaultException
 import de.olidoh.pictresor.sync.RemoteStore
@@ -100,7 +99,7 @@ class AppState {
 
     private fun oauthFor(kind: SyncKind): LoopbackOAuth {
         oauth?.takeIf { it.provider.label == kind.label }?.let { return it }
-        val provider = if (kind == SyncKind.ONEDRIVE) OAuthProvider.microsoft() else OAuthProvider.google()
+        val provider = OAuthProvider.microsoft()
         val stored = if (settings.kind == kind) Protect.open(settings.secret) else null
         return LoopbackOAuth(http, provider, stored) { rt ->
             if (settings.kind == kind) updateSettings { it.copy(secret = rt?.let(Protect::seal)) }
@@ -109,8 +108,6 @@ class AppState {
 
     private fun store(): RemoteStore? = when (val kind = settings.kind) {
         SyncKind.ONEDRIVE -> oauthFor(kind).takeIf { it.signedIn }?.let { a -> GraphClient(http) { a.accessToken() } }
-        SyncKind.GOOGLE_DRIVE -> oauthFor(kind).takeIf { it.signedIn }
-            ?.let { a -> DriveClient(http, { a.accessToken() }, { a.invalidate() }) }
         SyncKind.NEXTCLOUD, SyncKind.SYNOLOGY -> webDav ?: run {
             val pw = Protect.open(settings.secret) ?: return null
             runCatching { WebDavStore(http, WebDavConfig(kind, settings.server, settings.user, settings.folder), pw) }
@@ -121,16 +118,15 @@ class AppState {
 
     fun syncConnected(): Boolean = syncKind != null && store() != null
 
-    fun hasGoogle() = Config.googleClientId.isNotBlank()
-
     fun savedWebDavConfig(kind: SyncKind): WebDavConfig =
         if (settings.kind == kind) WebDavConfig(kind, settings.server, settings.user, settings.folder)
         else WebDavConfig(kind, "", "", WebDavConfig.defaultFolder(kind))
 
-    /** OneDrive oder Google Drive: Anmeldung im Browser. */
-    fun connectOAuth(kind: SyncKind) {
+    /** OneDrive: Anmeldung im Browser. */
+    fun connectOneDrive() {
+        val kind = SyncKind.ONEDRIVE
         runBusy {
-            val auth = LoopbackOAuth(http, if (kind == SyncKind.ONEDRIVE) OAuthProvider.microsoft() else OAuthProvider.google(), null) { rt ->
+            val auth = LoopbackOAuth(http, OAuthProvider.microsoft(), null) { rt ->
                 if (settings.kind == kind) updateSettings { it.copy(secret = rt?.let(Protect::seal)) }
             }
             message = "Anmeldung im Browser geöffnet …"
@@ -142,15 +138,8 @@ class AppState {
             }
             webDav = null
             oauth = auth
-            val store: RemoteStore = if (kind == SyncKind.ONEDRIVE) GraphClient(http) { auth.accessToken() }
-            else DriveClient(http, { auth.accessToken() }, { auth.invalidate() })
-            val name = runCatching {
-                when (store) {
-                    is GraphClient -> store.accountName()
-                    is DriveClient -> store.accountName()
-                    else -> null
-                }
-            }.getOrNull()
+            val store = GraphClient(http) { auth.accessToken() }
+            val name = runCatching { store.accountName() }.getOrNull()
             settings = settings.copy(kind = kind, account = name, server = "", user = "", folder = "", secret = auth.refreshToken?.let(Protect::seal))
             DesktopSettings.save(settings)
             afterConnect(kind, name, store)

@@ -2,7 +2,6 @@ package de.olidoh.pictresor.sync
 
 import android.content.Context
 import de.olidoh.pictresor.auth.AuthManager
-import de.olidoh.pictresor.gdrive.DriveClient
 import de.olidoh.pictresor.onedrive.GraphClient
 import okhttp3.OkHttpClient
 
@@ -14,7 +13,6 @@ class SyncTargets(
     context: Context,
     private val auth: AuthManager,
     private val graph: GraphClient,
-    private val drive: DriveClient,
     private val http: OkHttpClient,
 ) {
     private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
@@ -33,7 +31,6 @@ class SyncTargets(
     @Synchronized
     fun current(): RemoteStore? = when (kind()) {
         SyncKind.ONEDRIVE -> graph.takeIf { auth.signedIn.value }
-        SyncKind.GOOGLE_DRIVE -> drive
         SyncKind.NEXTCLOUD, SyncKind.SYNOLOGY -> webDav ?: loadWebDav()?.also { webDav = it }
         null -> null
     }
@@ -60,14 +57,6 @@ class SyncTargets(
             .putString(KEY_FOLDER, c.folder.trim())
             .apply()
         webDav = store
-    }
-
-    /** Nach erfolgreicher Google-Freigabe: Google Drive verwenden. */
-    @Synchronized
-    fun useGoogleDrive() {
-        if (kind() == SyncKind.ONEDRIVE) auth.signOut()
-        clearWebDav()
-        prefs.edit().putString(KEY_KIND, SyncKind.GOOGLE_DRIVE.name).apply()
     }
 
     /** Nach erfolgreicher Microsoft-Anmeldung: OneDrive verwenden. */

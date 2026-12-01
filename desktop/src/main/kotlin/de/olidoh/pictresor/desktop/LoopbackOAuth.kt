@@ -31,7 +31,7 @@ data class OAuthProvider(
     val clientId: String,
     val clientSecret: String?,
     val scopes: String,
-    /** Microsoft verlangt "localhost", Google "127.0.0.1". */
+    /** Host der Rückruf-Adresse (Microsoft verlangt "localhost"). */
     val loopbackHost: String,
     val extraAuthParams: Map<String, String> = emptyMap(),
 ) {
@@ -47,16 +47,6 @@ data class OAuthProvider(
             extraAuthParams = mapOf("prompt" to "select_account"),
         )
 
-        fun google() = OAuthProvider(
-            label = "Google Drive",
-            authUrl = "https://accounts.google.com/o/oauth2/v2/auth",
-            tokenUrl = "https://oauth2.googleapis.com/token",
-            clientId = Config.googleClientId,
-            clientSecret = Config.googleClientSecret.ifBlank { null },
-            scopes = "https://www.googleapis.com/auth/drive.appdata",
-            loopbackHost = "127.0.0.1",
-            extraAuthParams = mapOf("access_type" to "offline", "prompt" to "consent"),
-        )
     }
 }
 

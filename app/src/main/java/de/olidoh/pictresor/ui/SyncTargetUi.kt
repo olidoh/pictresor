@@ -22,15 +22,12 @@ fun AppViewModel.syncConnected(): Boolean {
     return kind != null && (kind != SyncKind.ONEDRIVE || oneDriveSignedIn)
 }
 
-/** Auswahl des Sync-Ziels: OneDrive, Google Drive, Nextcloud oder Synology NAS. */
+/** Auswahl des Sync-Ziels: OneDrive, Nextcloud oder Synology NAS. */
 @Composable
-fun SyncTargetButtons(vm: AppViewModel, onSignIn: () -> Unit, onGoogle: () -> Unit, prefix: String) {
+fun SyncTargetButtons(vm: AppViewModel, onSignIn: () -> Unit, prefix: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = onSignIn, enabled = !vm.busy && vm.hasClientId(), modifier = Modifier.fillMaxWidth()) {
             Text("$prefix OneDrive")
-        }
-        OutlinedButton(onClick = onGoogle, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-            Text("$prefix Google Drive")
         }
         OutlinedButton(onClick = { vm.webDavForm = SyncKind.NEXTCLOUD }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
             Text("$prefix Nextcloud")

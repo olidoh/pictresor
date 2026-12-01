@@ -1,7 +1,7 @@
 # PicTresor
 
 Kleine Android-App, die Bilder persönlicher Dokumente (z. B. Kreditkarte Vorder- und Rückseite, Personalausweis,
-Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchronisiert verschlüsselt über OneDrive, Google Drive, Nextcloud oder eine
+Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchronisiert verschlüsselt über OneDrive, Nextcloud oder eine
 Synology NAS.
 
 ## Funktionen (Version 0.1)
@@ -21,7 +21,6 @@ Synology NAS.
 - **Verknüpfung auf dem Startbildschirm** je Dokument (nach dem Entsperren öffnet sich direkt das Dokument).
 - **Synchronisierung** (Einstellungen › Synchronisierung) – immer nur verschlüsselte Dateien, ein Ziel je Tresor:
   - **OneDrive** im App-Ordner `OneDrive › Apps › pictresor`,
-  - **Google Drive** im versteckten App-Ordner (Scope `drive.appdata`, die App sieht nur ihre eigenen Dateien),
   - **Nextcloud** über WebDAV: Server-Adresse, Benutzer, App-Passwort; Ordner `PicTresor` (wird angelegt),
   - **Synology NAS** über das Paket „WebDAV Server“ (HTTPS, Port 5006); Ordner z. B. `home/PicTresor`. Von unterwegs
     muss die NAS per HTTPS erreichbar sein (DDNS/Portfreigabe oder VPN), mit gültigem Zertifikat (z. B. Let's Encrypt).
@@ -56,22 +55,6 @@ Wie bei modplayer braucht die App eine eigene (kostenlose) App-ID von Microsoft.
 
 Die App bekommt mit `Files.ReadWrite.AppFolder` nur Zugriff auf ihren eigenen Ordner, nicht auf die übrigen Dateien.
 
-## Einmalige Einrichtung: Google Drive
-
-Google erkennt die App über Paketname und Signatur, eine Client-ID wird nicht eingebaut.
-
-1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt `pictresor` anlegen.
-2. **APIs & Dienste › Bibliothek**: „Google Drive API“ aktivieren.
-3. **OAuth-Zustimmungsbildschirm**: Typ „Extern“, App-Name `PicTresor`, Scope `.../auth/drive.appdata` hinzufügen,
-   danach **Veröffentlichen** (Status „In Produktion“; im Testmodus läuft der Zugriff nach 7 Tagen ab).
-4. **Anmeldedaten › OAuth-Client-ID erstellen › Android**: Paketname `de.olidoh.pictresor`, SHA-1 des
-   Release-Schlüssels (`keytool -list -v -keystore pictresor-release.jks -alias pictresor`).
-5. Wird die App über Managed Google Play neu signiert: einen zweiten Android-Client mit dem SHA-1 aus der Play Console
-   (**Test und Release › App-Integrität › App-Signatur**) anlegen.
-
-Fehlt der Client oder passt der SHA-1 nicht, meldet die App beim Verbinden „Google Drive ist für diese App noch nicht
-freigeschaltet“.
-
 ## Windows-App
 
 `desktop/` enthält PicTresor für Windows (Compose for Desktop). Tresor-Format, Verschlüsselung und Abgleich kommen aus
@@ -93,10 +76,6 @@ Einmalig für die Anmeldung am PC:
 
 - **OneDrive**: In der Entra-App-Registrierung `pictresor` unter **Authentifizierung › Plattform hinzufügen ›
   Mobilgerät- und Desktopanwendungen** die Umleitungs-URI `http://localhost` eintragen.
-- **Google Drive**: In der Google Cloud Console zusätzlich einen OAuth-Client vom Typ **Desktop-App** anlegen und
-  Client-ID und -Geheimnis als GitHub-Variable `GOOGLE_DESKTOP_CLIENT_ID` bzw. Secret `GOOGLE_DESKTOP_CLIENT_SECRET`
-  hinterlegen. (Bei Desktop-Apps ist das „Geheimnis“ laut Google nicht vertraulich.) Ohne diese Werte ist Google Drive
-  in der Windows-App ausgegraut.
 - **Nextcloud / Synology**: nichts weiter, nur Adresse, Benutzer und Passwort in der App.
 
 ## APK bekommen
@@ -124,6 +103,6 @@ Module: `core` (gemeinsamer Kern, reines Kotlin/JVM), `app` (Android), `desktop`
 ## Technik
 
 Kotlin, Jetpack Compose (Material 3), AndroidX Biometric, Android-Keystore, AppAuth (OAuth 2.0 mit PKCE),
-OkHttp, Microsoft Graph, Google Drive API (Google-Play-Dienste), WebDAV. Lokal bauen: `./gradlew assembleDebug` (Android SDK nötig).
+OkHttp, Microsoft Graph, WebDAV. Lokal bauen: `./gradlew assembleDebug` (Android SDK nötig).
 
 Lizenz: Apache 2.0

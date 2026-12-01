@@ -17,7 +17,7 @@ import de.olidoh.pictresor.BuildConfig
 import de.olidoh.pictresor.sync.SyncKind
 
 @Composable
-fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> Unit, onGoogle: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> Unit) {
     BackHandler { vm.screen = Screen.Home }
     val connected = vm.syncConnected()
     var bioOn by remember { mutableStateOf(vm.bioEnabled()) }
@@ -58,7 +58,6 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
                         Text(
                             when (kind) {
                                 SyncKind.ONEDRIVE -> "Gespeichert wird im Ordner OneDrive › Apps › pictresor"
-                                SyncKind.GOOGLE_DRIVE -> "Gespeichert wird im versteckten App-Ordner von Google Drive"
                                 else -> "Gespeichert wird im Ordner „${vm.savedWebDavConfig(kind).folder}“"
                             } + " – nur verschlüsselt. Ohne dein App-Passwort sieht dort niemand die Bilder. " +
                                 "Ohne Internet funktioniert die App ganz normal; abgeglichen wird, sobald wieder Netz da ist.",
@@ -81,7 +80,7 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        SyncTargetButtons(vm, onSignIn, onGoogle, "Verbinden mit")
+                        SyncTargetButtons(vm, onSignIn, "Verbinden mit")
                     }
                 }
             }

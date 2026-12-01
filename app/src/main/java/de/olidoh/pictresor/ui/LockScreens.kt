@@ -68,7 +68,7 @@ private fun AppLogo() {
 }
 
 @Composable
-fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit, onGoogle: () -> Unit) {
+fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit) {
     var pw by rememberSaveable { mutableStateOf("") }
     var pw2 by rememberSaveable { mutableStateOf("") }
     Scaffold(topBar = { TresorTopBar(title = { Text("PicTresor einrichten") }) }) { padding ->
@@ -80,7 +80,7 @@ fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit, onGoogle: () -> Unit) {
             AppLogo()
             Text(
                 "Deine Bilder (z. B. Kreditkarte, Ausweis, Versichertenkarte) werden verschlüsselt auf dem Gerät " +
-                    "und auf Wunsch in deinem OneDrive, Google Drive, deiner Nextcloud oder auf deiner Synology NAS gespeichert. Ohne Passwort kann sie niemand ansehen.",
+                    "und auf Wunsch in deinem OneDrive, deiner Nextcloud oder auf deiner Synology NAS gespeichert. Ohne Passwort kann sie niemand ansehen.",
                 textAlign = TextAlign.Center,
             )
             PasswordField(pw, { pw = it }, "App-Passwort (mind. 8 Zeichen)")
@@ -96,7 +96,7 @@ fun SetupScreen(vm: AppViewModel, onSignIn: () -> Unit, onGoogle: () -> Unit) {
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Schon auf einem anderen Gerät eingerichtet?", style = MaterialTheme.typography.titleSmall)
-            SyncTargetButtons(vm, onSignIn, onGoogle, "Wiederherstellen aus")
+            SyncTargetButtons(vm, onSignIn, "Wiederherstellen aus")
             if (vm.busy) CircularProgressIndicator()
         }
     }

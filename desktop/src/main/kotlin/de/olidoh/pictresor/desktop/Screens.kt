@@ -136,7 +136,7 @@ fun SetupScreen(state: AppState) {
                 Logo()
                 Text(
                     "Deine Bilder (z. B. Kreditkarte, Ausweis, Versichertenkarte) werden verschlüsselt auf diesem PC und auf Wunsch " +
-                        "in OneDrive, Google Drive, Nextcloud oder auf deiner Synology NAS gespeichert.",
+                        "in OneDrive, Nextcloud oder auf deiner Synology NAS gespeichert.",
                     textAlign = TextAlign.Center,
                 )
                 Text("Schon auf dem Handy eingerichtet?", style = MaterialTheme.typography.titleSmall)
@@ -510,11 +510,8 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 @Composable
 fun SyncTargetButtons(state: AppState, prefix: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { state.connectOAuth(SyncKind.ONEDRIVE) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { state.connectOneDrive() }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
             Text("$prefix OneDrive")
-        }
-        OutlinedButton(onClick = { state.connectOAuth(SyncKind.GOOGLE_DRIVE) }, enabled = !state.busy && state.hasGoogle(), modifier = Modifier.fillMaxWidth()) {
-            Text("$prefix Google Drive")
         }
         OutlinedButton(onClick = { state.webDavForm = SyncKind.NEXTCLOUD }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
             Text("$prefix Nextcloud")
@@ -522,7 +519,6 @@ fun SyncTargetButtons(state: AppState, prefix: String) {
         OutlinedButton(onClick = { state.webDavForm = SyncKind.SYNOLOGY }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
             Text("$prefix Synology NAS")
         }
-        if (!state.hasGoogle()) Hint("Google Drive ist in dieser Version der Windows-App noch nicht eingerichtet.")
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     WebDavDialog(state)

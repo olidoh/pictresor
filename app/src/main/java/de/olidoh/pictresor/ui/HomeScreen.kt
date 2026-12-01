@@ -88,7 +88,7 @@ fun HomeScreen(vm: AppViewModel) {
                 ) {
                     Text(
                         if (vm.syncKind == SyncKind.ONEDRIVE) "OneDrive-Anmeldung abgelaufen – tippen zum Neu-Anmelden."
-                        else "Noch nicht synchronisiert – die Bilder liegen nur auf diesem Gerät. Tippen, um OneDrive, Google Drive, Nextcloud oder Synology zu verbinden.",
+                        else "Noch nicht synchronisiert – die Bilder liegen nur auf diesem Gerät. Tippen, um OneDrive, Nextcloud oder Synology zu verbinden.",
                         Modifier.padding(12.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )

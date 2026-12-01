@@ -2,7 +2,6 @@ package de.olidoh.pictresor.ui
 
 import android.app.Application
 import android.content.Context
-import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
@@ -31,11 +30,7 @@ import de.olidoh.pictresor.data.Index
 import de.olidoh.pictresor.data.Rubrics
 import de.olidoh.pictresor.data.ImageUtil
 import de.olidoh.pictresor.data.PdfImport
-import de.olidoh.pictresor.gdrive.GoogleAuth
-import de.olidoh.pictresor.gdrive.GoogleNotAuthorizedException
 import de.olidoh.pictresor.sync.RemoteStore
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.CommonStatusCodes
 import de.olidoh.pictresor.sync.SyncEngine
 import de.olidoh.pictresor.sync.SyncKind
 import de.olidoh.pictresor.sync.WebDavConfig
@@ -436,48 +431,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Google-Drive-Verbindung starten; [showConsent] zeigt bei Bedarf den Google-Dialog. */
-    fun connectGoogle(showConsent: (PendingIntent) -> Unit) {
-        runBusy {
-            val outcome = try {
-                c.google.begin()
-            } catch (e: ApiException) {
-                message = if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR)
-                    "Google Drive ist für diese App noch nicht freigeschaltet (OAuth-Client in der Google Cloud Console fehlt oder SHA-1 passt nicht)."
-                else "Google Drive nicht erreichbar: ${e.message}"
-                return@runBusy
-            } catch (e: Exception) {
-                message = "Google Drive nicht erreichbar: ${e.message}"
-                return@runBusy
-            }
-            when (outcome) {
-                is GoogleAuth.Outcome.NeedsConsent -> {
-                    externalActivity = true
-                    signInPending = true
-                    showConsent(outcome.intent)
-                }
-                GoogleAuth.Outcome.Authorized -> onGoogleAuthorized()
-            }
-        }
-    }
-
-    fun onGoogleResult(data: Intent?) {
-        signInPending = false
-        c.google.finish(data).exceptionOrNull()?.let { message = "Google-Freigabe fehlgeschlagen: ${it.message}"; return }
-        viewModelScope.launch { onGoogleAuthorized() }
-    }
-
-    private suspend fun onGoogleAuthorized() {
-        c.targets.useGoogleDrive()
-        syncKind = SyncKind.GOOGLE_DRIVE
-        setAccount(c.drive.accountName())
-        if (!c.vault.exists()) restoreHeader(c.drive)
-        else {
-            message = "Mit Google Drive verbunden."
-            if (c.vault.isUnlocked) requestSync()
-        }
-    }
-
     /** Formular für Nextcloud bzw. Synology NAS öffnen (null = geschlossen). */
     var webDavForm by mutableStateOf<SyncKind?>(null)
 
@@ -599,8 +552,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } while (syncAgain && c.vault.isUnlocked)
             } catch (e: NotSignedInException) {
                 message = "OneDrive-Anmeldung abgelaufen. Bitte in den Einstellungen neu verbinden."
-            } catch (e: GoogleNotAuthorizedException) {
-                message = e.message
             } catch (e: IllegalStateException) {
                 // Tresor wurde während des Abgleichs gesperrt
             } catch (e: Exception) {

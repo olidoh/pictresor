@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 
 @Composable
-fun PicTresorRoot(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> Unit, onGoogle: () -> Unit) {
+fun PicTresorRoot(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm.message) {
         val m = vm.message ?: return@LaunchedEffect
@@ -24,12 +24,12 @@ fun PicTresorRoot(vm: AppViewModel, activity: FragmentActivity, onSignIn: () -> 
     }
     Box(Modifier.fillMaxSize()) {
         when (val s = vm.screen) {
-            Screen.Setup -> SetupScreen(vm, onSignIn, onGoogle)
+            Screen.Setup -> SetupScreen(vm, onSignIn)
             Screen.Lock -> LockScreen(vm, activity)
             Screen.Home -> HomeScreen(vm)
             is Screen.Edit -> EditScreen(vm, s.docId)
             is Screen.View -> ViewScreen(vm, s.docId, s.page)
-            Screen.Settings -> SettingsScreen(vm, activity, onSignIn, onGoogle)
+            Screen.Settings -> SettingsScreen(vm, activity, onSignIn)
             Screen.Categories -> CategoriesScreen(vm)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))

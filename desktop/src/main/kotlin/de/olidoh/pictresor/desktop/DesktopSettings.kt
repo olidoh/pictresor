@@ -14,7 +14,7 @@ data class DesktopSettings(
     val server: String = "",
     val user: String = "",
     val folder: String = "",
-    /** WebDAV-Passwort bzw. Refresh-Token von Microsoft/Google, mit [Protect] verschlüsselt. */
+    /** WebDAV-Passwort bzw. Refresh-Token von Microsoft, mit [Protect] verschlüsselt. */
     val secret: String? = null,
     val lastSync: Long = 0L,
 ) {

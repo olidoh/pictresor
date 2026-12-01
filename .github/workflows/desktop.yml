@@ -31,8 +31,6 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
           MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
           ./gradlew -Ppictresor.android=false :desktop:packageMsi --stacktrace
           mkdir -p out

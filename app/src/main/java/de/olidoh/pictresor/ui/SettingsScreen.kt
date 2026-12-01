@@ -89,9 +89,10 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Mit Fingerabdruck oder Gesicht")
-                        if (!vm.bioAvailable()) {
+                        val bioReason = vm.bioUnavailableReason()
+                        if (bioReason != null) {
                             Text(
-                                "Auf diesem Gerät ist keine sichere Biometrie eingerichtet.",
+                                bioReason,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -8,6 +8,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -35,6 +36,31 @@ class BioLock(context: Context) {
 
     fun available(): Boolean =
         BiometricManager.from(appContext).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+    /**
+     * Erklärt, warum das Entsperren per Biometrie nicht angeboten wird (null = verfügbar).
+     * Der Tresorschlüssel ist an einen Keystore-Schlüssel gebunden, den nur "starke" Biometrie
+     * (Klasse 3, z. B. Fingerabdruck) freigeben kann. Die Gesichtserkennung vieler Geräte
+     * (u. a. Samsung Galaxy Tab) gilt nur als "schwach" und reicht dafür nicht.
+     */
+    fun unavailableReason(): String? {
+        val manager = BiometricManager.from(appContext)
+        val strong = manager.canAuthenticate(BIOMETRIC_STRONG)
+        if (strong == BiometricManager.BIOMETRIC_SUCCESS) return null
+        val weak = manager.canAuthenticate(BIOMETRIC_WEAK)
+        return when {
+            weak == BiometricManager.BIOMETRIC_SUCCESS ->
+                "Auf diesem Gerät ist nur eine Gesichtserkennung eingerichtet. Android stuft sie als nicht sicher genug für den Tresorschlüssel ein. Bitte in den Android-Einstellungen unter Sicherheit einen Fingerabdruck registrieren."
+            strong == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
+                "Auf diesem Gerät ist noch kein Fingerabdruck registriert. Bitte in den Android-Einstellungen unter Sicherheit einen Fingerabdruck einrichten."
+            strong == BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED ->
+                "Für das Entsperren per Fingerabdruck ist ein Android-Sicherheitsupdate nötig."
+            strong == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ->
+                "Der Fingerabdrucksensor ist gerade nicht verfügbar. Bitte später erneut versuchen."
+            else ->
+                "Dieses Gerät hat keinen sicheren Fingerabdrucksensor (Android-Biometrie Klasse 3)."
+        }
+    }
 
     fun enabled(): Boolean = prefs.contains(KEY_DATA) && available()
 

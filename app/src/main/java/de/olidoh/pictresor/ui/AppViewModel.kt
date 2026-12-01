@@ -123,6 +123,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val signedIn get() = c.auth.signedIn
     fun hasClientId() = c.auth.hasClientId()
     fun bioAvailable() = c.bio.available()
+    fun bioUnavailableReason() = c.bio.unavailableReason()
     fun bioEnabled() = c.bio.enabled()
     val isUnlocked get() = c.vault.isUnlocked
 

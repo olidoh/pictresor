@@ -15,7 +15,7 @@ Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchro
 - **Rubriken**: anlegen, umbenennen, löschen und sortieren (Startseite › „Rubriken“ oder Einstellungen). Ein Dokument
   kann in mehreren Rubriken stehen, ohne Kopie: lange auf das Dokument drücken (oder in der Anzeige auf das
   Ordner-Symbol), dann Haken setzen bzw. entfernen – so wird es verschoben oder zusätzlich verknüpft.
-- **Anzeige auf Knopfdruck**: Kachel antippen, durch die Seiten wischen, Doppeltippen zum Vergrößern; der Bildschirm
+- **Anzeige auf Knopfdruck**: Kachel antippen, durch die Seiten wischen, mit zwei Fingern zoomen und verschieben, Doppeltippen zum Vergrößern; der Bildschirm
   wird dabei auf volle Helligkeit gestellt.
 - **Verknüpfung auf dem Startbildschirm** je Dokument (nach dem Entsperren öffnet sich direkt das Dokument).
 - **OneDrive-Synchronisierung** in den App-Ordner `OneDrive › Apps › pictresor` – nur verschlüsselte Dateien.

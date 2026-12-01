@@ -4,7 +4,11 @@ import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -19,9 +23,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -105,20 +113,62 @@ fun ViewScreen(vm: AppViewModel, docId: String, startPage: Int) {
     }
 }
 
-/** Doppeltippen vergrößert/verkleinert, im vergrößerten Zustand lässt sich das Bild verschieben. */
+/**
+ * Zwei Finger (Pinch) vergrößern und verkleinern, im vergrößerten Zustand lässt sich das Bild
+ * mit einem Finger verschieben. Doppeltippen vergrößert an der Tippstelle bzw. setzt zurück.
+ * Solange das Bild nicht vergrößert ist, gehen Wischgesten mit einem Finger an den Seiten-Pager.
+ */
 @Composable
-private fun ZoomablePage(vm: AppViewModel, pageId: String, zoomed: Boolean, onZoom: (Boolean) -> Unit) {
+private fun ZoomablePage(vm: AppViewModel, pageId: String, active: Boolean, onZoom: (Boolean) -> Unit) {
+    var scale by remember(pageId) { mutableFloatStateOf(1f) }
     var offset by remember(pageId) { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(zoomed) { if (!zoomed) offset = Offset.Zero }
-    val scale = if (zoomed) 2.5f else 1f
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(active) { if (!active) { scale = 1f; offset = Offset.Zero } }
+
+    fun clamp(o: Offset, s: Float): Offset {
+        val maxX = (s - 1f) * size.width / 2f
+        val maxY = (s - 1f) * size.height / 2f
+        return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+    fun center() = Offset(size.width / 2f, size.height / 2f)
+
     Box(
         Modifier.fillMaxSize()
-            .pointerInput(pageId, zoomed) { detectTapGestures(onDoubleTap = { onZoom(!zoomed) }) }
-            .then(
-                if (zoomed) Modifier.pointerInput("pan$pageId") {
-                    detectDragGestures { change, drag -> change.consume(); offset += drag }
-                } else Modifier,
-            ),
+            .onSizeChanged { size = it }
+            .pointerInput(pageId) {
+                detectTapGestures(onDoubleTap = { pos ->
+                    if (scale > 1f) {
+                        scale = 1f; offset = Offset.Zero; onZoom(false)
+                    } else {
+                        val target = 2.5f
+                        offset = clamp((pos - center()) * (1f - target), target)
+                        scale = target; onZoom(true)
+                    }
+                })
+            }
+            .pointerInput(pageId) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        if (fingers >= 2 || scale > 1f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            val k = newScale / scale
+                            val rel = if (centroid.isSpecified) centroid - center() else Offset.Zero
+                            offset = clamp(rel * (1f - k) + offset * k + pan, newScale)
+                            scale = newScale
+                            if (scale <= 1f) offset = Offset.Zero
+                            onZoom(scale > 1f)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (scale < 1.05f) { scale = 1f; offset = Offset.Zero; onZoom(false) }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         PageImage(

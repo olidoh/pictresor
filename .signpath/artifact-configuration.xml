@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Artefakt-Konfiguration für SignPath (in SignPath unter Projekt › Artifact Configurations einfügen).
+     GitHub verpackt das Workflow-Artefakt als ZIP; darin liegt das MSI, darin PicTresor.exe. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <msi-file path="PicTresor-*.msi" product-name="PicTresor">
+      <pe-file path="PicTresor/PicTresor.exe" product-name="PicTresor">
+        <authenticode-sign/>
+      </pe-file>
+      <authenticode-sign/>
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

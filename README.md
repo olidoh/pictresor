@@ -57,6 +57,9 @@ Die App bekommt mit `Files.ReadWrite.AppFolder` nur Zugriff auf ihren eigenen Or
 
 ## Windows-App
 
+Der Windows-Installer soll kostenlos über die SignPath Foundation signiert werden (Aufnahme beantragt), siehe
+[Code signing policy](CODE_SIGNING_POLICY.md).
+
 `desktop/` enthält PicTresor für Windows (Compose for Desktop). Tresor-Format, Verschlüsselung und Abgleich kommen aus
 `core/` und sind dieselben wie in der Android-App; mit demselben Sync-Ziel und Passwort sieht man auf beiden dieselben
 Dokumente.

@@ -8,14 +8,14 @@ on:
 
 permissions:
   contents: write
-  id-token: write   # Anmeldung bei Azure per OIDC (Signieren)
+  actions: read   # SignPath holt das unsignierte MSI als Workflow-Artefakt ab
 
 jobs:
   windows:
     runs-on: windows-latest
     env:
-      # Signiert wird nur, wenn die Azure-Secrets hinterlegt sind, und nicht bei Pull Requests.
-      SIGNIEREN: ${{ secrets.AZURE_CLIENT_ID != '' && github.event_name != 'pull_request' }}
+      # Signiert wird nur, wenn das SignPath-Token hinterlegt ist, und nicht bei Pull Requests.
+      SIGNIEREN: ${{ secrets.SIGNPATH_API_TOKEN != '' && github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,75 +30,48 @@ jobs:
         shell: bash
         run: ./gradlew -Ppictresor.android=false :core:test --stacktrace
 
-      - name: App bauen
+      - name: MSI bauen
         shell: bash
         env:
           VERSION_CODE: ${{ github.run_number }}
           MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
         run: |
-          if [ "$SIGNIEREN" = "true" ]; then
-            # Erst das App-Verzeichnis bauen, damit PicTresor.exe vor dem Verpacken signiert werden kann
-            ./gradlew -Ppictresor.android=false :desktop:createDistributable --stacktrace
-          else
-            ./gradlew -Ppictresor.android=false :desktop:packageMsi --stacktrace
-          fi
-
-      - name: Bei Azure anmelden
-        if: env.SIGNIEREN == 'true'
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: PicTresor.exe signieren
-        if: env.SIGNIEREN == 'true'
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\desktop\build\compose\binaries\main\app\PicTresor\PicTresor.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-          description: PicTresor
-
-      - name: MSI aus signierter App packen
-        if: env.SIGNIEREN == 'true'
-        shell: bash
-        env:
-          VERSION_CODE: ${{ github.run_number }}
-          MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
-        # -x verhindert, dass Gradle das App-Verzeichnis neu baut und die Signatur überschreibt
-        run: ./gradlew -Ppictresor.android=false :desktop:packageMsi -x :desktop:createDistributable --stacktrace
-
-      - name: MSI einsammeln
-        shell: bash
-        run: |
+          ./gradlew -Ppictresor.android=false :desktop:packageMsi --stacktrace
           mkdir -p out
           cp desktop/build/compose/binaries/main/msi/*.msi "out/PicTresor-1.0.${{ github.run_number }}.msi"
 
-      - name: MSI signieren
-        if: env.SIGNIEREN == 'true'
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files-folder: ${{ github.workspace }}\out
-          files-folder-filter: msi
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-          description: PicTresor
-
       - uses: actions/upload-artifact@v4
-        continue-on-error: true
+        id: unsigniert
+        continue-on-error: ${{ env.SIGNIEREN != 'true' }}
         with:
           retention-days: 7
           name: pictresor-windows-${{ github.run_number }}
           path: out/*.msi
+
+      # Kostenlose Signatur über die SignPath Foundation (siehe CODE_SIGNING_POLICY.md).
+      # SignPath signiert PicTresor.exe im MSI und das MSI selbst; das Ergebnis ersetzt out/.
+      - name: Mit SignPath signieren
+        if: env.SIGNIEREN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: pictresor
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION || 'initial' }}
+          github-artifact-id: ${{ steps.unsigniert.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Signiertes MSI übernehmen
+        if: env.SIGNIEREN == 'true'
+        shell: bash
+        run: |
+          ls -R signed
+          rm -f out/*.msi
+          find signed -name '*.msi' -exec cp {} out/ \;
+          ls out/*.msi
 
       - name: Als Release veröffentlichen
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -107,5 +80,7 @@ jobs:
           tag_name: desktop-${{ github.run_number }}
           name: PicTresor für Windows 1.0.${{ github.run_number }}
           files: out/*.msi
+          body: |
+            Windows-Installer für PicTresor. [Code signing policy](https://github.com/olidoh/pictresor/blob/main/CODE_SIGNING_POLICY.md)
           # Nicht "latest": der Android-Release-Workflow holt sich das neueste Release
           make_latest: false

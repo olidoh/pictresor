@@ -8,10 +8,14 @@ on:
 
 permissions:
   contents: write
+  id-token: write   # Anmeldung bei Azure per OIDC (Signieren)
 
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Signiert wird nur, wenn die Azure-Secrets hinterlegt sind, und nicht bei Pull Requests.
+      SIGNIEREN: ${{ secrets.AZURE_CLIENT_ID != '' && github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,15 +30,68 @@ jobs:
         shell: bash
         run: ./gradlew -Ppictresor.android=false :core:test --stacktrace
 
-      - name: MSI bauen
+      - name: App bauen
         shell: bash
         env:
           VERSION_CODE: ${{ github.run_number }}
           MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
         run: |
-          ./gradlew -Ppictresor.android=false :desktop:packageMsi --stacktrace
+          if [ "$SIGNIEREN" = "true" ]; then
+            # Erst das App-Verzeichnis bauen, damit PicTresor.exe vor dem Verpacken signiert werden kann
+            ./gradlew -Ppictresor.android=false :desktop:createDistributable --stacktrace
+          else
+            ./gradlew -Ppictresor.android=false :desktop:packageMsi --stacktrace
+          fi
+
+      - name: Bei Azure anmelden
+        if: env.SIGNIEREN == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: PicTresor.exe signieren
+        if: env.SIGNIEREN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\desktop\build\compose\binaries\main\app\PicTresor\PicTresor.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: PicTresor
+
+      - name: MSI aus signierter App packen
+        if: env.SIGNIEREN == 'true'
+        shell: bash
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          MS_CLIENT_ID: ${{ vars.MS_CLIENT_ID }}
+        # -x verhindert, dass Gradle das App-Verzeichnis neu baut und die Signatur überschreibt
+        run: ./gradlew -Ppictresor.android=false :desktop:packageMsi -x :desktop:createDistributable --stacktrace
+
+      - name: MSI einsammeln
+        shell: bash
+        run: |
           mkdir -p out
           cp desktop/build/compose/binaries/main/msi/*.msi "out/PicTresor-1.0.${{ github.run_number }}.msi"
+
+      - name: MSI signieren
+        if: env.SIGNIEREN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\out
+          files-folder-filter: msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: PicTresor
 
       - uses: actions/upload-artifact@v4
         continue-on-error: true

@@ -2,23 +2,24 @@
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-Signiert wird ausschließlich der Windows-Installer von PicTresor (`PicTresor-1.0.N.msi` samt `PicTresor.exe`), den
-GitHub Actions aus diesem Repository baut ([desktop.yml](.github/workflows/desktop.yml)). Fremde Bibliotheken und die
-mitgelieferte Java-Laufzeit werden nicht von uns signiert.
+Only the Windows installer of PicTresor (`PicTresor-1.0.N.msi` including `PicTresor.exe`) is signed. It is built from
+this repository by GitHub Actions on GitHub-hosted runners ([desktop.yml](.github/workflows/desktop.yml)) and published
+under [Releases](https://github.com/olidoh/pictresor/releases). Third-party libraries and the bundled Java runtime are
+not signed by this project.
 
-## Team und Rollen
+## Team roles
 
-- Committer und Reviewer: [olidoh](https://github.com/olidoh)
-- Approver: [olidoh](https://github.com/olidoh)
+- Committers and reviewers: [olidoh](https://github.com/olidoh)
+- Approvers: [olidoh](https://github.com/olidoh)
 
-Änderungen von Personen außerhalb des Teams (Pull Requests) werden vor dem Zusammenführen von einem Teammitglied
-geprüft. Jede Signieranfrage wird von einem Approver freigegeben. Alle Teammitglieder nutzen Zwei-Faktor-Anmeldung bei
-GitHub und SignPath.
+Changes from people outside the team (pull requests) are reviewed by a team member before they are merged. Every
+signing request is approved by an approver. All team members use multi-factor authentication for GitHub and SignPath.
 
-## Datenschutz
+## Privacy policy
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or
 the person installing or operating it.
 
-PicTresor überträgt nur dann Daten, wenn der Nutzer selbst eine Synchronisierung einrichtet (OneDrive, Nextcloud oder
-Synology per WebDAV). Übertragen werden dabei ausschließlich verschlüsselte Dateien an das vom Nutzer gewählte Ziel.
+PicTresor only connects to a network service when the user sets up synchronisation themselves (OneDrive, Nextcloud or
+a Synology NAS via WebDAV). In that case only encrypted files are transferred, and only to the storage chosen by the
+user. The project does not collect any data, telemetry or analytics.

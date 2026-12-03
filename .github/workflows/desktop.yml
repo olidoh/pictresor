@@ -81,6 +81,8 @@ jobs:
           name: PicTresor für Windows 1.0.${{ github.run_number }}
           files: out/*.msi
           body: |
-            Windows-Installer für PicTresor. [Code signing policy](https://github.com/olidoh/pictresor/blob/main/CODE_SIGNING_POLICY.md)
+            Windows-Installer für PicTresor.
+
+            Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). [Code signing policy](https://github.com/olidoh/pictresor/blob/main/CODE_SIGNING_POLICY.md)
           # Nicht "latest": der Android-Release-Workflow holt sich das neueste Release
           make_latest: false

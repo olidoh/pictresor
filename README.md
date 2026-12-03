@@ -1,5 +1,18 @@
 # PicTresor
 
+*English:* PicTresor is a small open-source app for Android and Windows that stores photos of personal documents
+(ID card, credit card, health insurance card) in an encrypted vault (AES-256-GCM) and shows them on demand. It can
+optionally sync the encrypted vault to the user's own OneDrive, Nextcloud or Synology NAS.
+
+## Download
+
+- **Windows**: Installer `PicTresor-1.0.N.msi` unter [Releases](https://github.com/olidoh/pictresor/releases)
+  (Einträge „PicTresor für Windows“).
+- **Android**: APK unter [Releases](https://github.com/olidoh/pictresor/releases) (Einträge `build-N`).
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). See the [Code signing policy](CODE_SIGNING_POLICY.md).
+
 Kleine Android-App, die Bilder persönlicher Dokumente (z. B. Kreditkarte Vorder- und Rückseite, Personalausweis,
 Krankenkassenkarte) verschlüsselt speichert und auf Knopfdruck anzeigt. Synchronisiert verschlüsselt über OneDrive, Nextcloud oder eine
 Synology NAS.
@@ -57,7 +70,7 @@ Die App bekommt mit `Files.ReadWrite.AppFolder` nur Zugriff auf ihren eigenen Or
 
 ## Windows-App
 
-Der Windows-Installer soll kostenlos über die SignPath Foundation signiert werden (Aufnahme beantragt), siehe
+Der Windows-Installer wird kostenlos über die SignPath Foundation signiert, siehe
 [Code signing policy](CODE_SIGNING_POLICY.md).
 
 `desktop/` enthält PicTresor für Windows (Compose for Desktop). Tresor-Format, Verschlüsselung und Abgleich kommen aus

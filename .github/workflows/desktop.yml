@@ -8,10 +8,14 @@ on:
 
 permissions:
   contents: write
+  actions: read   # SignPath holt das unsignierte MSI als Workflow-Artefakt ab
 
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Signiert wird nur, wenn das SignPath-Token hinterlegt ist, und nicht bei Pull Requests.
+      SIGNIEREN: ${{ secrets.SIGNPATH_API_TOKEN != '' && github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,11 +41,37 @@ jobs:
           cp desktop/build/compose/binaries/main/msi/*.msi "out/PicTresor-1.0.${{ github.run_number }}.msi"
 
       - uses: actions/upload-artifact@v4
-        continue-on-error: true
+        id: unsigniert
+        continue-on-error: ${{ env.SIGNIEREN != 'true' }}
         with:
           retention-days: 7
           name: pictresor-windows-${{ github.run_number }}
           path: out/*.msi
+
+      # Kostenlose Signatur über die SignPath Foundation (siehe CODE_SIGNING_POLICY.md).
+      # SignPath signiert PicTresor.exe im MSI und das MSI selbst; das Ergebnis ersetzt out/.
+      - name: Mit SignPath signieren
+        if: env.SIGNIEREN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: pictresor
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION || 'initial' }}
+          github-artifact-id: ${{ steps.unsigniert.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Signiertes MSI übernehmen
+        if: env.SIGNIEREN == 'true'
+        shell: bash
+        run: |
+          ls -R signed
+          rm -f out/*.msi
+          find signed -name '*.msi' -exec cp {} out/ \;
+          ls out/*.msi
 
       - name: Als Release veröffentlichen
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -50,5 +80,9 @@ jobs:
           tag_name: desktop-${{ github.run_number }}
           name: PicTresor für Windows 1.0.${{ github.run_number }}
           files: out/*.msi
+          body: |
+            Windows-Installer für PicTresor.
+
+            Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). [Code signing policy](https://github.com/olidoh/pictresor/blob/main/CODE_SIGNING_POLICY.md)
           # Nicht "latest": der Android-Release-Workflow holt sich das neueste Release
           make_latest: false

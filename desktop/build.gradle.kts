@@ -38,6 +38,7 @@ val generateConfig by tasks.registering {
     val out = layout.buildDirectory.dir("generated/config")
     val values = mapOf(
         "version" to "1.0.$versionCode",
+        "build" to "$versionCode",
         "msClientId" to (prop("MS_CLIENT_ID")?.takeIf { it.isNotBlank() } ?: "9ec5ea3c-570d-4f4b-81ab-c58cc8db1d56"),
     )
     inputs.property("values", values)

@@ -45,6 +45,7 @@ Synology NAS.
 - **Ziel wechseln**: in den Einstellungen trennen und ein anderes Ziel verbinden – beim ersten Abgleich wird der Tresor
   vollständig dorthin hochgeladen.
 - **Neues Gerät**: beim Einrichten „Wiederherstellen aus …“ mit dem bisherigen Ziel wählen und mit dem bisherigen Passwort entsperren.
+- **Versionsanzeige**: Einstellungen › „Über PicTresor“ zeigt Version und Build-Nummer (Android und Windows).
 - **Schutz**: keine Screenshots und keine Vorschau in der App-Übersicht, automatische Sperre nach 30 Sekunden im
   Hintergrund, keine Android-Cloud-Sicherung, Bild-Metadaten (z. B. GPS) werden beim Speichern entfernt.
 

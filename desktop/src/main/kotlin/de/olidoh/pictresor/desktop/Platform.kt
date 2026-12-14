@@ -16,6 +16,7 @@ object Config {
         Config::class.java.getResourceAsStream("/pictresor.properties")?.use { load(it) }
     }
     val version: String = props.getProperty("version", "dev")
+    val build: String = props.getProperty("build", "dev")
     val msClientId: String = props.getProperty("msClientId", "")
 
     val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows")

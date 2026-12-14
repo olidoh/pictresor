@@ -483,7 +483,10 @@ fun SettingsScreen(state: AppState) {
                             "Bildschirmfreigaben ausgeschlossen. Daten liegen verschlüsselt unter ${Config.appDir}.",
                     )
                 }
-                Hint("PicTresor für Windows ${Config.version}")
+                Section("Über PicTresor") {
+                    Text("PicTresor für Windows, Version ${Config.version} (Build ${Config.build})")
+                    Hint("Verschlüsselter Tresor für Fotos persönlicher Dokumente. Quelloffen (Apache 2.0): github.com/olidoh/pictresor")
+                }
             }
         }
     }

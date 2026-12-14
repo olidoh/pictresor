@@ -158,11 +158,18 @@ fun SettingsScreen(vm: AppViewModel, activity: FragmentActivity, onSignIn: () ->
             }
             Section("Passwort ändern") { ChangePassword(vm) }
 
-            Text(
-                "PicTresor ${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Section("Über PicTresor") {
+                Text(
+                    "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})" +
+                        if (BuildConfig.DEBUG) " – Testversion" else "",
+                )
+                Text(
+                    "Verschlüsselter Tresor für Fotos persönlicher Dokumente. Quelloffen (Apache 2.0): " +
+                        "github.com/olidoh/pictresor\nPaket: ${BuildConfig.APPLICATION_ID}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
